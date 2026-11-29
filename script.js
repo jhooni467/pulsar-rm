@@ -2172,6 +2172,8 @@ const LyricsStyle = {
     root.setAttribute("data-lspace", ["compact", "wide"].includes(values.lyricsSpacing) ? values.lyricsSpacing : "normal");
     root.setAttribute("data-lbg", values.lyricsBg === "cover" ? "cover" : "theme");
     root.style.setProperty("--lyric-size", (LYRIC_SIZES[values.lyricsSize] || LYRIC_SIZES.medium) + "px");
+    // v1.07: tamaño base de las letras del estilo Inmersive (un poco mayor que el de Pulsar RM; el resto de proporciones salen de él)
+    root.style.setProperty("--lyric-size-im", Math.round((LYRIC_SIZES[values.lyricsSize] || LYRIC_SIZES.medium) * 1.08 * 10) / 10 + "px");
     const font = this.fontStack();
     root.style.setProperty("--lyric-font", font.stack);
     root.style.setProperty("--lyric-weight", font.weight);
@@ -4141,6 +4143,9 @@ const Router = {
     if (UI.closeTopOverlay()) return true;
     if (LyricsEditor.isOpen()) { LyricsEditor.close(); return true; }
     if (Editor.isOpen()) { Editor.close(); return true; }
+    if (typeof MusicEdit !== "undefined" && MusicEdit.closeTop()) return true;   // v1.07: foto del artista, editar álbum, elegir
+    // v1.07: la ventana «Ajustes de la letra» de Inmersive se cierra con Atrás (antes Atrás salía de la pantalla y la dejaba «abierta» al volver)
+    if (typeof PlayerStyle !== "undefined" && PlayerStyle.active && typeof LyricsScreen !== "undefined" && LyricsScreen.optionsOpen()) { LyricsScreen.toggleOptions(false); return true; }
     if (UI.el.playerMenu && !UI.el.playerMenu.classList.contains("hidden")) { UI.closeMenu(); return true; }
     return false;
   },
@@ -4176,6 +4181,7 @@ const Router = {
     if (name === "home" || name === "library") this.lastBase = name;
     Editor.discard();
     LyricsEditor.discard();
+    if (typeof MusicEdit !== "undefined") MusicEdit.discard();
     UI.closeMenu();
     // Modo inmersivo: en el reproductor (y su ecualizador) se ocultan la barra de arriba y la de abajo.
     const immersive = this.immersive(name);
@@ -4710,6 +4716,7 @@ const UI = {
     this.setCover(this.el.bigCover, url);
     this.setCover(this.el.miniCover, url);
     CoverColor.update(song);
+    if (typeof MusicEdit !== "undefined") MusicEdit.applyAvatar(song);
     if (typeof LyricsScreen !== "undefined") LyricsScreen.onTrack(song);
   },
 

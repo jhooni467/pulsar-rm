@@ -283,15 +283,16 @@ const Visuals = {
 
   /* ---------- «Agregar Animated Cover» ---------- */
 
+  // v1.07: tocar la portada ya NO abre la ventana ni activa nada (la portada es solo parte visual del reproductor).
+  // Animated Cover sigue disponible desde el menú ⋯ del reproductor (opciones «Agregar/Cambiar Animated Cover»).
+  // Este método solo limpia los atributos que dejaba la interacción anterior.
   bindCovers() {
     ["big-cover", "im-cover"].forEach((id) => {
       const cover = document.getElementById(id);
       if (!cover) return;
-      cover.setAttribute("role", "button");
-      cover.tabIndex = 0;
-      cover.setAttribute("aria-label", "Portada. Toca para agregar un Animated Cover");
-      cover.addEventListener("click", () => this.openCoverSheet());
-      cover.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.openCoverSheet(); } });
+      cover.removeAttribute("role");
+      cover.removeAttribute("tabindex");
+      cover.removeAttribute("aria-label");
     });
   },
 

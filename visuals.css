@@ -12,9 +12,8 @@
 /* Opciones de Canvas / Animated Cover dentro del menú ⋯ (cada menú les da su estilo; esto solo las separa) */
 .vs-sep { border: 0; height: 1px; margin: 6px 8px; background: currentColor; opacity: 0.12; }
 
-/* Las portadas se pueden tocar para agregar un Animated Cover */
-#big-cover, #im-cover { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-#big-cover:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+/* v1.07: las portadas ya no se tocan para agregar un Animated Cover (se hace desde el menú ⋯): son solo imagen */
+#big-cover, #im-cover { position: relative; -webkit-tap-highlight-color: transparent; }
 
 /* ---------- Ventana «Agregar Animated Cover» (usa las hojas inferiores de la app) ---------- */
 .vs-sheet { display: grid; gap: 14px; justify-items: center; text-align: center; padding: 6px 2px 10px; }

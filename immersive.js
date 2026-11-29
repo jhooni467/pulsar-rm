@@ -121,7 +121,12 @@ const PlayerStyle = {
       if (!this.active || Router.current !== "lyrics" || event.target.closest(".sub-top")) return;
       this.showLyricsUi(4200);
     }, { passive: true });
-    document.addEventListener("keydown", (event) => { if (event.key === "Escape" && this.menuOpen()) this.closeMenu(); });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (this.menuOpen()) this.closeMenu();
+      else if (this.active && LyricsScreen.optionsOpen()) LyricsScreen.toggleOptions(false);
+    });
+    this.bindOptionsDrag();
 
     // Tarjeta de Ajustes: elegir estilo
     document.addEventListener("click", (event) => {
@@ -159,7 +164,7 @@ const PlayerStyle = {
     root.classList.toggle("im-on", on);
     root.classList.toggle("im-bgon", withBackdrop);
     if (typeof Lyrics !== "undefined") {   // Inmersive pone la línea que suena en el tercio superior (Apple Music); Pulsar RM la centra
-      const wanted = this.active ? 0.12 : null;
+      const wanted = this.active ? 0.2 : null;
       if (Lyrics.anchorRatio !== wanted) { Lyrics.anchorRatio = wanted; if (name === "lyrics") setTimeout(() => Lyrics.center(true), 60); }
     }
     const lyrics = this.active && name === "lyrics";
@@ -194,6 +199,38 @@ const PlayerStyle = {
     // iconos oscuros solo en pantallas claras que no tienen el fondo oscuro del reproductor
     const lightScreen = (name !== "player" && name !== "lyrics") && root.dataset.mode === "light";
     Native.call("setEdgeToEdge", Boolean(want), Boolean(want && lightScreen));
+    clearTimeout(this.edgeCheckTimer);
+    if (want) this.edgeCheckTimer = setTimeout(() => this.verifyEdge(name), 900);
+    else if (this.edgeFallback) {   // se sale de las pantallas inmersivas: las barras vuelven al color del tema
+      this.edgeFallback = false;
+      if (typeof NativeBars !== "undefined") NativeBars.syncSoon();
+    }
+  },
+
+  /* v1.07 — ¿De verdad el WebView ocupa toda la pantalla? (origen de la franja)
+     La franja superior es la zona de la barra de estado: MainActivity coloca el WebView DENTRO de las áreas seguras y esa zona se ve con el
+     color de la ventana (--bg del tema teñido por la portada: un color plano oscuro, sin nada del fondo difuminado). Con la pantalla completa
+     (setEdgeToEdge) el WebView la cubre y la franja desaparece. Si Android no la concede (versión del APK, ROM del fabricante, WebView),
+     aquí se detecta —la altura visible de la página sigue siendo menor que la de la pantalla— y se avisa en el Diagnóstico; mientras tanto las barras
+     se pintan con el color del fondo difuminado (la paleta de la portada) para que no contrasten con él. Esto último es un paliativo:
+     la franja SOLO desaparece del todo si la pantalla completa está activa. */
+  verifyEdge(name) {
+    try {
+      if (!this.active || Router.current !== name || !Router.immersive(name) || !Native.has("getBarInsets")) return;
+      const insets = Native.json("getBarInsets") || {};
+      const ratio = window.devicePixelRatio || 1;
+      const barTop = (Number(insets.top) || 0) / ratio;
+      if (barTop < 4) return;                                   // sin barra superior que cubrir
+      const missing = (window.screen && window.screen.height ? window.screen.height : window.innerHeight) - window.innerHeight;
+      const engaged = missing <= barTop * 0.5 + 2;              // con pantalla completa casi no falta altura; sin ella falta la barra de estado
+      this.edgeEngaged = engaged;
+      if (engaged) return;
+      Diagnostics.log("pantalla completa", "No activa: faltan " + Math.round(missing) + " px de altura (barra superior " + Math.round(barTop) + " px). Se pintan las barras con el color del fondo.");
+      const pal = (this.bgLast && this.bgLast.palette) || this.themePalette();
+      const hex = (css) => cssToHex(css) || "";
+      const top = hex(pal.c1), bottom = hex(pal.c3 || pal.c1);
+      if (top && Native.has("setBars")) { this.edgeFallback = true; Native.call("setBars", top, bottom || top, false); }
+    } catch (error) { console.warn("Inmersive: no se pudo comprobar la pantalla completa", error); }
   },
 
   /* ---------- Canvas (estilo Inmersive) ----------
@@ -267,7 +304,8 @@ const PlayerStyle = {
     this.setCoverSmooth(url, song.id);
     UI.setCover(this.el.lyCover, url);
     this.paintBackground(url);
-    this.setBadge(this.badgeFor(song));
+    this.loadBadge(song);
+    if (typeof MusicEdit !== "undefined") MusicEdit.applyAvatar(song);
     this.setFavorite(Boolean(song.favorite));
   },
 
@@ -321,17 +359,25 @@ const PlayerStyle = {
     set(this.el.menuRepeat, "Repetir: " + repeatText);
   },
 
-  /* Calidad: «Lossless» para formatos sin pérdida; para el resto, el formato del archivo */
-  badgeFor(song) {
-    const ext = String(song.fileName || "").split(".").pop().toLowerCase();
-    if (["flac", "wav", "aif", "aiff", "alac"].includes(ext)) return "Lossless";
-    const names = { mp3: "MP3", m4a: "M4A", aac: "AAC", ogg: "OGG", oga: "OGG", opus: "OPUS", weba: "WEBM" };
-    return names[ext] || "";
+  /* Calidad real del archivo (v1.07): AudioQuality lee las cabeceras (códec, bitrate, kHz, bits, con/sin pérdida) y la etiqueta se actualiza
+     al cambiar de canción. Mientras se lee (milisegundos) no se muestra nada: nunca queda la etiqueta de la canción anterior. */
+  loadBadge(song) {
+    this.badgeSong = song.id;
+    this.setBadge("");
+    if (typeof AudioQuality === "undefined") return;
+    AudioQuality.get(song).then((info) => {
+      if (this.badgeSong !== song.id) return;                    // ya cambió la canción
+      const quality = AudioQuality.classify(info);
+      this.setBadge(quality.text, quality);
+    }).catch(() => { if (this.badgeSong === song.id) this.setBadge("Unknown"); });
   },
 
-  setBadge(text) {
-    this.el.badge.textContent = text;
-    this.el.badge.hidden = !text;
+  setBadge(text, quality) {
+    const badge = this.el.badge;
+    badge.textContent = text;
+    badge.hidden = !text;
+    badge.dataset.tier = quality ? quality.tier : "";
+    if (quality && quality.detail) badge.title = quality.detail; else badge.removeAttribute("title");
   },
 
   /* ---------- Favoritos ---------- */
@@ -716,7 +762,7 @@ const PlayerStyle = {
       const previous = previousEl ? previousEl.dataset.viewName : null;
       let ghost = null;
       let direction = "fwd";
-      if (PlayerStyle.ready && PlayerStyle.active && previousEl && previous && previous !== name
+      if (PlayerStyle.ready && PlayerStyle.active && !(typeof PlayerSwipe !== "undefined" && PlayerSwipe.closing) && previousEl && previous && previous !== name
           && !(PlayerStyle.rank(previous) === 0 && PlayerStyle.rank(name) === 0)
           && !(typeof UI.prefersReducedMotion === "function" && UI.prefersReducedMotion())) {
         direction = PlayerStyle.rank(name) < PlayerStyle.rank(previous) ? "back" : "fwd";
@@ -803,10 +849,44 @@ const PlayerStyle = {
       case "fav": this.toggleFavorite(); break;
       case "menu": if (this.lyMenuOpen()) this.closeLyMenu(); else this.openLyMenu(); break;
       case "options": this.closeLyMenu(); LyricsScreen.toggleOptions(); break;
+      case "close-options": LyricsScreen.toggleOptions(false); break;
       case "tools": this.closeLyMenu(); document.documentElement.classList.toggle("im-ly-tools"); break;
       case "controls": this.closeLyMenu(); this.showLyricsUi(7000); break;
       default: break;
     }
+  },
+
+  // Ventana «Ajustes de la letra»: se cierra deslizando hacia abajo desde su cabecera (asa). Si no se pasa del umbral, vuelve a su sitio.
+  bindOptionsDrag() {
+    const box = document.getElementById("lyrics-options");
+    const head = box && box.querySelector(".im-opt-head");
+    if (!head) return;
+    let startY = 0, dy = 0, id = null;
+    const end = (event) => {
+      if (id === null || (event && event.pointerId !== id)) return;
+      try { head.releasePointerCapture(id); } catch (error) { /* ya liberado */ }
+      id = null;
+      const close = dy > 90;
+      box.classList.remove("dragging");
+      box.style.transform = "";
+      box.style.opacity = "";
+      dy = 0;
+      if (close) LyricsScreen.toggleOptions(false);
+    };
+    head.addEventListener("pointerdown", (event) => {
+      if (event.target.closest(".im-opt-close")) return;
+      id = event.pointerId; startY = event.clientY; dy = 0;
+      try { head.setPointerCapture(id); } catch (error) { /* sin captura: se sigue con los eventos normales */ }
+    });
+    head.addEventListener("pointermove", (event) => {
+      if (id === null || event.pointerId !== id) return;
+      dy = Math.max(0, event.clientY - startY);
+      box.classList.add("dragging");
+      box.style.transform = "translateY(" + dy + "px)";
+      box.style.opacity = String(Math.max(0.35, 1 - dy / 320));
+    });
+    head.addEventListener("pointerup", end);
+    head.addEventListener("pointercancel", end);
   },
 
   // Los controles de reproducción de las letras aparecen al tocar y se esconden solos (la referencia no los muestra en reposo)

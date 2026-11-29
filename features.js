@@ -302,6 +302,855 @@ const SleepTimer = {
 };
 
 /* =========================================================
+   FOTO DEL ARTISTA Y EDICIÓN DE ÁLBUM (v1.07)
+   · Foto del artista en el reproductor: varias fotos por artista, una seleccionada. Es independiente de la portada del álbum (nunca la
+     sustituye). Se guarda en Ajustes (IndexedDB) ligada al nombre del artista, así que sirve para todas sus canciones y sobrevive a
+     reiniciar la app. Se muestra como un pequeño círculo junto al nombre del artista en el reproductor.
+   · Editar el álbum: nombre, artista, artista del álbum, año, género y portada de TODAS las canciones del álbum. Los cambios se guardan
+     como información propia de la app (song.custom + la portada de la canción); los archivos de audio NO se modifican, y las
+     actualizaciones de la biblioteca (analizar carpetas) los respetan.
+   ========================================================= */
+const MusicEdit = {
+  photos: {},               // nombre del artista → { items: [{ id, blob }], selected: id | null }
+  urls: new Map(),          // id de foto → URL del Blob
+  artistName: "",
+  photoMode: "add",         // «add» agrega una foto nueva; «change» sustituye la seleccionada
+  album: null,              // { targets: [canciones], key, single, cover, coverChanged }
+  pickKind: "",
+  ready: false,
+
+  $: (id) => document.getElementById(id),
+
+  init() {
+    document.addEventListener("click", (event) => {
+      const photo = event.target.closest && event.target.closest("[data-artist-photo]");
+      if (photo) { this.selectPhoto(photo.dataset.artistPhoto); return; }
+      const pick = event.target.closest && event.target.closest("[data-pick]");
+      if (pick) { this.picked(pick.dataset.pick, decodeURIComponent(pick.dataset.key || "")); }
+    });
+    const photoFile = this.$("artist-photo-file");
+    if (photoFile) photoFile.addEventListener("change", () => { const f = photoFile.files && photoFile.files[0]; photoFile.value = ""; if (f) this.photoChosen(f); });
+    const albumFile = this.$("album-cover-file");
+    if (albumFile) albumFile.addEventListener("change", () => { const f = albumFile.files && albumFile.files[0]; albumFile.value = ""; if (f) this.albumCoverChosen(f); });
+    const filter = this.$("pick-filter");
+    if (filter) filter.addEventListener("input", () => this.renderPick());
+  },
+
+  async load() {
+    try {
+      const saved = await Store.getSetting("artistPhotos");
+      if (saved && typeof saved === "object") this.photos = saved;
+    } catch (error) { console.warn("No se pudieron leer las fotos de artistas:", error); }
+    this.ready = true;
+    this.applyAvatar(Player.currentId !== null ? Library.byId(Player.currentId) : null);
+  },
+
+  async persist() {
+    try { await Store.setSetting("artistPhotos", this.photos); return true; }
+    catch (error) {
+      console.error("No se pudieron guardar las fotos de artistas:", error);
+      UI.toast(error && error.name === "QuotaExceededError" ? "No hay espacio suficiente para guardar la foto." : "No se pudo guardar la foto.");
+      return false;
+    }
+  },
+
+  /* ---------- Foto del artista ---------- */
+
+  keyOf(song) { return LibraryBrowse.artistKey(song); },
+  entry(name) { return this.photos[name] || null; },
+
+  urlFor(id, blob) {
+    let url = this.urls.get(id);
+    if (!url && blob) { url = URL.createObjectURL(blob); this.urls.set(id, url); }
+    return url || "";
+  },
+
+  selectedUrl(song) {
+    if (!song) return "";
+    const entry = this.entry(this.keyOf(song));
+    if (!entry || !entry.selected) return "";
+    const item = entry.items.find((p) => p.id === entry.selected);
+    return item ? this.urlFor(item.id, item.blob) : "";
+  },
+
+  // Círculo con la foto junto al nombre del artista (reproductor Pulsar RM e Inmersive). Sin foto no se ve nada.
+  applyAvatar(song) {
+    const url = this.selectedUrl(song);
+    ["player-artist", "im-artist"].forEach((id) => {
+      const el = this.$(id);
+      if (!el) return;
+      el.classList.toggle("has-photo", Boolean(url));
+      if (url) el.style.setProperty("--artist-photo", 'url("' + url + '")'); else el.style.removeProperty("--artist-photo");
+    });
+  },
+
+  openArtist(songOrName) {
+    const name = typeof songOrName === "string" ? songOrName : (songOrName ? this.keyOf(songOrName) : "");
+    if (!name) { UI.toast("Reproduce una canción o elige un artista."); return; }
+    this.artistName = name;
+    this.photoMode = "add";
+    this.renderArtist();
+    this.$("artist-sheet").classList.remove("hidden");
+    document.body.classList.add("no-scroll");
+  },
+
+  renderArtist() {
+    const name = this.artistName, entry = this.entry(name) || { items: [], selected: null };
+    this.$("artist-name").textContent = name;
+    const selected = entry.items.find((p) => p.id === entry.selected);
+    const big = this.$("artist-preview");
+    const url = selected ? this.urlFor(selected.id, selected.blob) : "";
+    big.style.backgroundImage = url ? 'url("' + url + '")' : "";
+    big.classList.toggle("empty", !url);
+    big.setAttribute("aria-label", url ? "Foto seleccionada" : "Sin foto seleccionada");
+    const none = `<button type="button" class="artist-thumb none${!selected ? " on" : ""}" role="radio" aria-checked="${!selected}" aria-label="Sin foto" data-artist-photo=""><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="9" r="3.4"/><path d="M5.5 19c.8-3.2 3.3-5 6.5-5s5.7 1.8 6.5 5M4 4l16 16"/></g></svg></button>`;
+    this.$("artist-photos").innerHTML = none + entry.items.map((p, i) => {
+      const on = p.id === entry.selected;
+      return `<button type="button" class="artist-thumb${on ? " on" : ""}" role="radio" aria-checked="${on}" aria-label="Foto ${i + 1}" data-artist-photo="${p.id}" style="background-image:url('${this.urlFor(p.id, p.blob)}')"></button>`;
+    }).join("");
+    this.$("artist-change").disabled = !selected;
+    this.$("artist-delete").disabled = !selected;
+  },
+
+  async selectPhoto(id) {
+    const entry = this.entry(this.artistName);
+    if (!entry && id) return;
+    if (!entry) { this.renderArtist(); return; }
+    entry.selected = id || null;
+    await this.persist();
+    this.renderArtist();
+    this.refreshPlayer();
+  },
+
+  choosePhotoFile(mode) { this.photoMode = mode; this.$("artist-photo-file").click(); },
+
+  async photoChosen(file) {
+    try {
+      const blob = await Editor.makeCoverBlob(file);          // mismo recorte cuadrado y reducción que las portadas
+      const name = this.artistName;
+      const entry = this.photos[name] || (this.photos[name] = { items: [], selected: null });
+      const selectedIndex = entry.items.findIndex((p) => p.id === entry.selected);
+      if (this.photoMode === "change" && selectedIndex >= 0) {
+        const old = entry.items[selectedIndex];
+        const url = this.urls.get(old.id); if (url) { URL.revokeObjectURL(url); this.urls.delete(old.id); }
+        entry.items[selectedIndex] = { id: "p" + Date.now().toString(36), blob };
+        entry.selected = entry.items[selectedIndex].id;
+      } else {
+        const item = { id: "p" + Date.now().toString(36) + entry.items.length, blob };
+        entry.items.push(item);
+        entry.selected = item.id;                              // la foto nueva queda en uso
+      }
+      await this.persist();
+      this.renderArtist();
+      this.refreshPlayer();
+      UI.toast(this.photoMode === "change" ? "Foto cambiada." : "Foto agregada.");
+    } catch (error) {
+      console.error("No se pudo usar la foto:", error);
+      UI.toast("No se pudo usar esa imagen. Prueba con una JPG o PNG.");
+    }
+  },
+
+  async deletePhoto() {
+    const entry = this.entry(this.artistName);
+    if (!entry || !entry.selected) return;
+    const index = entry.items.findIndex((p) => p.id === entry.selected);
+    if (index < 0) return;
+    const url = this.urls.get(entry.items[index].id); if (url) { URL.revokeObjectURL(url); this.urls.delete(entry.items[index].id); }
+    entry.items.splice(index, 1);
+    entry.selected = entry.items.length ? entry.items[Math.min(index, entry.items.length - 1)].id : null;
+    if (!entry.items.length) delete this.photos[this.artistName];
+    await this.persist();
+    this.renderArtist();
+    this.refreshPlayer();
+    UI.toast("Foto eliminada.");
+  },
+
+  refreshPlayer() { this.applyAvatar(Player.currentId !== null ? Library.byId(Player.currentId) : null); },
+  closeArtist() { this.$("artist-sheet").classList.add("hidden"); this.unlock(); },
+
+  /* ---------- Editar el álbum ---------- */
+
+  openAlbum(song, key) {
+    let targets, single = false;
+    if (key && key !== "||") targets = LibraryBrowse.songsOf("album", key);
+    else if (song && song.album) targets = LibraryBrowse.songsOf("album", LibraryBrowse.albumKey(song));
+    else if (song) { targets = [song]; single = true; }           // sin álbum: solo cambia esta canción (no se toca el resto «sin álbum»)
+    else { UI.toast("Reproduce una canción o elige un álbum."); return; }
+    if (!targets.length) { UI.toast("No hay canciones en este álbum."); return; }
+    const same = (get) => { const v = new Set(targets.map((s) => String(get(s) || ""))); return v.size === 1 ? [...v][0] : ""; };
+    const first = targets[0];
+    this.album = {
+      targets, single, coverChanged: false,
+      cover: first.cover || null,
+      initial: { album: same((s) => s.album), artist: same((s) => s.artist), albumArtist: same((s) => s.albumArtist), year: same((s) => s.year || ""), genre: same((s) => s.genre) },
+      mixed: { artist: new Set(targets.map((s) => s.artist || "")).size > 1, year: new Set(targets.map((s) => s.year || 0)).size > 1, genre: new Set(targets.map((s) => s.genre || "")).size > 1, albumArtist: new Set(targets.map((s) => s.albumArtist || "")).size > 1 }
+    };
+    const a = this.album, v = a.initial;
+    this.$("album-name").value = v.album;
+    this.$("album-artist").value = v.artist;
+    this.$("album-albumartist").value = v.albumArtist;
+    this.$("album-year").value = v.year;
+    this.$("album-genre").value = v.genre;
+    const hint = "Varios valores: déjalo vacío para no cambiarlo";
+    this.$("album-artist").placeholder = a.mixed.artist ? hint : "Artista";
+    this.$("album-albumartist").placeholder = a.mixed.albumArtist ? hint : "Artista del álbum";
+    this.$("album-year").placeholder = a.mixed.year ? "Varios" : "Año";
+    this.$("album-genre").placeholder = a.mixed.genre ? hint : "Género";
+    this.$("album-scope").textContent = single ? "Esta canción no tiene álbum: los cambios se aplican solo a ella." : `Se aplicará a las ${targets.length} ${targets.length === 1 ? "canción" : "canciones"} del álbum.`;
+    this.renderAlbumCover();
+    this.$("album-sheet").classList.remove("hidden");
+    document.body.classList.add("no-scroll");
+  },
+
+  renderAlbumCover() {
+    const a = this.album; if (!a) return;
+    if (this.albumOwnUrl) { URL.revokeObjectURL(this.albumOwnUrl); this.albumOwnUrl = null; }
+    let url = null;
+    if (a.cover) { url = this.albumOwnUrl = URL.createObjectURL(a.cover); }              // portada elegida o guardada en la app
+    else if (!a.coverChanged) url = Covers.get(a.targets[0]) || null;                     // carátula incrustada en el archivo (URL ajena: no se libera aquí)
+    UI.setCover(this.$("album-cover"), url);
+  },
+
+  async albumCoverChosen(file) {
+    try {
+      this.album.cover = await Editor.makeCoverBlob(file);
+      this.album.coverChanged = true;
+      this.renderAlbumCover();
+      UI.toast("Portada lista. Toca Guardar para aplicarla.");
+    } catch (error) {
+      console.error("No se pudo usar la portada:", error);
+      UI.toast("No se pudo usar esa imagen. Prueba con una JPG o PNG.");
+    }
+  },
+
+  albumRemoveCover() {
+    if (!this.album) return;
+    this.album.cover = null;
+    this.album.coverChanged = true;
+    this.renderAlbumCover();
+  },
+
+  async saveAlbum() {
+    const a = this.album;
+    if (!a || this.saving) return;
+    this.saving = true;
+    const val = (id) => this.$(id).value.trim();
+    const next = { album: val("album-name"), artist: val("album-artist"), albumArtist: val("album-albumartist"), year: val("album-year"), genre: val("album-genre") };
+    const year = next.year === "" ? null : Math.max(0, Math.min(9999, parseInt(next.year, 10) || 0));
+    const changed = {};
+    // Solo cambia lo que se tocó: un campo vacío con «varios valores» no pisa nada; si tenía un valor único, vaciarlo SÍ lo borra
+    if (next.album !== a.initial.album) changed.album = next.album;
+    if (next.artist !== a.initial.artist && !(a.mixed.artist && next.artist === "")) changed.artist = next.artist;
+    if (next.albumArtist !== a.initial.albumArtist && !(a.mixed.albumArtist && next.albumArtist === "")) changed.albumArtist = next.albumArtist;
+    if (String(next.year) !== String(a.initial.year) && !(a.mixed.year && next.year === "")) changed.year = year || 0;
+    if (next.genre !== a.initial.genre && !(a.mixed.genre && next.genre === "")) changed.genre = next.genre;
+    const snapshot = a.targets.map((s) => ({ s, custom: s.custom ? Object.assign({}, s.custom) : null, album: s.album, artist: s.artist, albumArtist: s.albumArtist, year: s.year, genre: s.genre, cover: s.cover, edited: s.edited }));
+    const currentKey = LibraryBrowse.col && LibraryBrowse.col.kind === "album" ? LibraryBrowse.col.key : null;
+    try {
+      for (const song of a.targets) {
+        Object.keys(changed).forEach((k) => {
+          song[k] = changed[k];
+          song.custom = Object.assign(song.custom || {}, { [k]: changed[k] });     // se conserva aunque se vuelvan a leer las carpetas
+          if (k === "artist" && song.uri) song.edited = true;
+        });
+        if (a.coverChanged) { song.cover = a.cover; Covers.release(song.id); }
+        await Store.updateSong(song);
+      }
+      LibraryBrowse.invalidate();
+      // si se está viendo este álbum y cambió su nombre o artista, la colección sigue apuntando al álbum (con su clave nueva)
+      if (currentKey && (changed.album !== undefined || changed.albumArtist !== undefined || changed.artist !== undefined)) {
+        LibraryBrowse.col = { kind: "album", key: LibraryBrowse.albumKey(a.targets[0]) };
+      }
+      UI.renderAll();
+      if (typeof LibraryBrowse.renderCollection === "function" && Router.current === "collection") LibraryBrowse.renderCollection();
+      const current = Player.currentId !== null ? Library.byId(Player.currentId) : null;
+      if (current && a.targets.some((s) => s.id === current.id)) {
+        UI.refreshNowPlayingInfo(current);
+        Player.updateMediaMetadata(current);
+        if (typeof MediaBridge !== "undefined") MediaBridge.update(true);
+        if (typeof PlayerStyle !== "undefined" && PlayerStyle.ready) PlayerStyle.syncTrack(current);
+      }
+      if (typeof SongInfo !== "undefined") a.targets.forEach((s) => SongInfo.refreshIfShowing(s.id));
+      this.closeAlbum();
+      UI.toast("Álbum actualizado. (Solo en Pulsar RM: los archivos no se modifican.)");
+    } catch (error) {
+      console.error("No se pudo guardar el álbum:", error);
+      snapshot.forEach((x) => Object.assign(x.s, { custom: x.custom, album: x.album, artist: x.artist, albumArtist: x.albumArtist, year: x.year, genre: x.genre, cover: x.cover, edited: x.edited }));
+      UI.toast(error && error.name === "QuotaExceededError" ? "No hay espacio suficiente para guardar." : "No se pudieron guardar los cambios.");
+    } finally { this.saving = false; }
+  },
+
+  closeAlbum() {
+    this.$("album-sheet").classList.add("hidden");
+    if (this.albumOwnUrl) { URL.revokeObjectURL(this.albumOwnUrl); this.albumOwnUrl = null; }
+    this.album = null;
+    this.unlock();
+  },
+
+  /* ---------- Elegir artista o álbum (desde Ajustes) ---------- */
+
+  openPick(kind) {
+    this.pickKind = kind;
+    this.$("pick-heading").textContent = kind === "artist" ? "Foto del artista en el reproductor" : "Editar el álbum";
+    this.$("pick-filter").value = "";
+    this.renderPick();
+    this.$("pick-sheet").classList.remove("hidden");
+    document.body.classList.add("no-scroll");
+  },
+
+  renderPick() {
+    const q = (this.$("pick-filter").value || "").trim().toLowerCase();
+    const counts = new Map();
+    Library.songs.forEach((s) => {
+      if (this.pickKind === "artist") { const k = this.keyOf(s); counts.set(k, (counts.get(k) || 0) + 1); }
+      else if (s.album) { const k = LibraryBrowse.albumKey(s); counts.set(k, (counts.get(k) || 0) + 1); }
+    });
+    let rows = [...counts.entries()].map(([key, n]) => ({ key, n, name: this.pickKind === "artist" ? key : LibraryBrowse.albumName(key), sub: this.pickKind === "artist" ? "" : LibraryBrowse.albumArtist(key) }));
+    if (q) rows = rows.filter((r) => (r.name + " " + r.sub).toLowerCase().includes(q));
+    rows.sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
+    const e = UI.escapeHTML;
+    this.$("pick-list").innerHTML = rows.length ? rows.slice(0, 300).map((r) => `<button type="button" class="pick-item" data-pick="${this.pickKind}" data-key="${encodeURIComponent(r.key)}"><span>${e(r.name)}${r.sub ? `<small>${e(r.sub)}</small>` : ""}</span><em>${r.n}</em></button>`).join("") : `<p class="pick-empty">${Library.songs.length ? "Sin resultados." : "Aún no hay canciones en la biblioteca."}</p>`;
+  },
+
+  picked(kind, key) {
+    this.closePick();
+    if (kind === "artist") this.openArtist(key);
+    else this.openAlbum(null, key);
+  },
+
+  closePick() { this.$("pick-sheet").classList.add("hidden"); this.unlock(); },
+
+  /* ---------- Atrás / pantallas ---------- */
+
+  anyOpen() { return ["album-sheet", "artist-sheet", "pick-sheet"].some((id) => { const el = this.$(id); return el && !el.classList.contains("hidden"); }); },
+  unlock() { if (!this.anyOpen() && !(typeof Editor !== "undefined" && Editor.isOpen()) && !(typeof LyricsEditor !== "undefined" && LyricsEditor.isOpen())) document.body.classList.remove("no-scroll"); },
+  closeTop() {
+    for (const [id, close] of [["album-sheet", () => this.closeAlbum()], ["artist-sheet", () => this.closeArtist()], ["pick-sheet", () => this.closePick()]]) {
+      const el = this.$(id);
+      if (el && !el.classList.contains("hidden")) { close(); return true; }
+    }
+    return false;
+  },
+  discard() { while (this.closeTop()) { /* cierra todas */ } },
+
+  /* Botón de la colección: «Editar el álbum» (álbum) o «Foto del artista» (artista) */
+  syncCollectionButton() {
+    const button = this.$("col-edit"), col = LibraryBrowse.col;
+    if (!button) return;
+    const kind = col && col.kind;
+    button.hidden = kind !== "album" && kind !== "artist";
+    const label = button.querySelector("span");
+    if (label) label.textContent = kind === "artist" ? "Foto del artista" : "Editar el álbum";
+    button.dataset.kind = kind || "";
+  },
+
+  collectionEdit() {
+    const col = LibraryBrowse.col;
+    if (!col) return;
+    if (col.kind === "album") this.openAlbum(null, col.key);
+    else if (col.kind === "artist") this.openArtist(col.key);
+  },
+
+  fromPlayer(kind) {
+    if (typeof UI !== "undefined" && UI.closeMenu) UI.closeMenu();
+    if (typeof PlayerStyle !== "undefined" && PlayerStyle.ready && PlayerStyle.closeMenu) PlayerStyle.closeMenu();
+    const song = Player.currentId !== null ? Library.byId(Player.currentId) : null;
+    if (kind === "album") this.openAlbum(song, null);
+    else this.openArtist(song);
+  }
+};
+
+/* =========================================================
+   CALIDAD DE AUDIO REAL (v1.07)
+   Lee las cabeceras del propio archivo (no la extensión ni el AudioContext) y clasifica su calidad de ORIGEN:
+     · FLAC (STREAMINFO), WAV (fmt), AIFF/AIFC (COMM)        → sin pérdida, con frecuencia de muestreo y profundidad de bits
+     · M4A/MP4: ALAC (sin pérdida, bits y frecuencia) o AAC (con pérdida, bitrate del esds)
+     · MP3 (cabecera del primer cuadro; Xing/Info para VBR), AAC ADTS, OGG Vorbis/Opus
+   Clasificación:  Hi-Res Lossless = sin pérdida con más de 16 bits o más de 48 kHz · Lossless = sin pérdida de calidad CD o equivalente
+                   High Quality = con pérdida de bitrate alto (MP3/AAC desde 256 kbps; Vorbis/Opus desde 128) · Standard = con pérdida, menor bitrate
+                   Unknown = sin datos suficientes. Nunca se inventan bits ni kHz: lo que no está en el archivo no se muestra.
+   Es la calidad del ARCHIVO. La salida del dispositivo (remuestreo de Android, Bluetooth, altavoz) no se puede comprobar desde la web,
+   por eso la etiqueta no afirma que se reproduzca en Hi-Res real.
+   Lectura: en la web, el archivo guardado (Blob); en Android, readChunk (el mismo puente que ya usa la reproducción). Solo se leen
+   unos cientos de KB y el resultado se guarda en memoria. Sin cambios en el código nativo.
+   ========================================================= */
+const AudioQuality = {
+  cache: new Map(),     // id de canción → info | null
+  pending: new Map(),   // id → Promise
+  HEAD: 262144,         // bytes que se leen al principio (cabeceras)
+
+  /* ---------- API ---------- */
+
+  async get(song) {
+    if (!song) return null;
+    if (this.cache.has(song.id)) return this.cache.get(song.id);
+    if (this.pending.has(song.id)) return this.pending.get(song.id);
+    const job = this.analyse(song).catch((error) => { console.warn("Calidad de audio:", error); return null; }).then((info) => {
+      this.cache.set(song.id, info);
+      this.pending.delete(song.id);
+      return info;
+    });
+    this.pending.set(song.id, job);
+    return job;
+  },
+
+  forget(id) { this.cache.delete(id); this.pending.delete(id); },
+
+  /* ---------- Lectura de bytes ---------- */
+
+  async reader(song) {
+    if (song.uri && typeof Native !== "undefined" && Native.has("readChunk")) {
+      return {
+        size: Number(song.size) || 0,
+        read: async (offset, length) => {
+          const b64 = Native.call("readChunk", song.uri, String(offset), String(Math.max(1, Math.min(length, 4 * 1024 * 1024))));
+          if (typeof b64 !== "string" || !b64) return new Uint8Array(0);
+          return Player.decodeBase64(b64);
+        }
+      };
+    }
+    const blob = await Store.getBlob(song.id);
+    if (!blob) return null;
+    return { size: blob.size, read: async (offset, length) => new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer()) };
+  },
+
+  /* ---------- Análisis ---------- */
+
+  async analyse(song) {
+    const r = await this.reader(song);
+    if (!r) return null;
+    const head = await r.read(0, this.HEAD);
+    if (!head || head.length < 12) return null;
+    const dur = Number(song.duration) || 0;
+    const tag = (o, n) => String.fromCharCode(...head.subarray(o, o + n));
+    let start = 0;
+    if (tag(0, 3) === "ID3" && head.length > 10) start = 10 + (((head[6] & 127) << 21) | ((head[7] & 127) << 14) | ((head[8] & 127) << 7) | (head[9] & 127));
+    let info = null;
+    if (start === 0 && tag(0, 4) === "RIFF" && tag(8, 4) === "WAVE") info = this.wav(head);
+    else if (start === 0 && tag(0, 4) === "FORM" && /^AIF[FC]$/.test(tag(8, 4))) info = this.aiff(head);
+    else if (start === 0 && tag(0, 4) === "OggS") info = this.ogg(head, r.size, dur);
+    else if (start === 0 && tag(4, 4) === "ftyp") info = await this.mp4(r, dur);
+    else {
+      let h = head;
+      if (start > 0) h = start + 64 < head.length ? head : await r.read(start, 65536); // la etiqueta ID3 puede ser más grande que la lectura inicial
+      const base = start > 0 && h !== head ? 0 : start;
+      if (String.fromCharCode(...h.subarray(base, base + 4)) === "fLaC") info = this.flac(h, base + 4);
+      else info = this.mpeg(h, base, r.size - start, dur);
+    }
+    return info;
+  },
+
+  /* ---------- FLAC ---------- */
+  flac(b, o) {                 // o = inicio de los bloques de metadatos (justo tras «fLaC»)
+    const c = o + 4;           // contenido del bloque STREAMINFO (el primero)
+    if (c + 18 > b.length) return null;
+    const rate = (b[c + 10] << 12) | (b[c + 11] << 4) | (b[c + 12] >> 4);
+    const channels = ((b[c + 12] >> 1) & 7) + 1;
+    const bits = (((b[c + 12] & 1) << 4) | (b[c + 13] >> 4)) + 1;
+    if (!rate) return null;
+    return { codec: "FLAC", lossless: true, sampleRate: rate, bitDepth: bits, channels };
+  },
+
+  /* ---------- WAV ---------- */
+  wav(b) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    let o = 12;
+    while (o + 8 <= b.length) {
+      const id = String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+      const size = dv.getUint32(o + 4, true);
+      if (id === "fmt " && o + 8 + 16 <= b.length) {
+        let format = dv.getUint16(o + 8, true);
+        const channels = dv.getUint16(o + 10, true), rate = dv.getUint32(o + 12, true);
+        let bits = dv.getUint16(o + 22, true);
+        if (format === 0xfffe && size >= 40 && o + 8 + 26 <= b.length) {            // WAVE_FORMAT_EXTENSIBLE: bits válidos y subformato reales
+          const valid = dv.getUint16(o + 8 + 18, true);
+          if (valid > 0 && valid <= bits) bits = valid;
+          format = dv.getUint16(o + 8 + 24, true);
+        }
+        const pcm = format === 1 || format === 3;                                   // PCM entero o coma flotante
+        if (!rate) return null;
+        return pcm ? { codec: "WAV", lossless: true, sampleRate: rate, bitDepth: bits || null, channels } : { codec: "WAV", lossless: null, sampleRate: rate, channels };
+      }
+      o += 8 + size + (size & 1);
+    }
+    return null;
+  },
+
+  /* ---------- AIFF / AIFC ---------- */
+  aiff(b) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const isC = String.fromCharCode(b[8], b[9], b[10], b[11]) === "AIFC";
+    let o = 12;
+    while (o + 8 <= b.length) {
+      const id = String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+      const size = dv.getUint32(o + 4, false);
+      if (id === "COMM" && o + 8 + 18 <= b.length) {
+        const channels = dv.getUint16(o + 8, false), bits = dv.getUint16(o + 14, false);
+        const exp = dv.getUint16(o + 16, false) & 0x7fff, hi = dv.getUint32(o + 18, false), lo = dv.getUint32(o + 22, false);
+        const rate = Math.round((hi * 4294967296 + lo) * Math.pow(2, exp - 16383 - 63));   // coma flotante extendida de 80 bits
+        let lossless = true;
+        if (isC && o + 8 + 22 <= b.length) {
+          const type = String.fromCharCode(b[o + 26], b[o + 27], b[o + 28], b[o + 29]);
+          lossless = ["NONE", "sowt", "twos", "in24", "in32", "fl32", "fl64", "raw "].includes(type) ? true : null;
+        }
+        if (!rate || !isFinite(rate)) return null;
+        return { codec: "AIFF", lossless, sampleRate: rate, bitDepth: lossless ? bits : null, channels };
+      }
+      o += 8 + size + (size & 1);
+    }
+    return null;
+  },
+
+  /* ---------- OGG (Vorbis, Opus, FLAC en Ogg) ---------- */
+  ogg(b, size, dur) {
+    const segs = b[26];
+    const p = 27 + segs;                 // primer paquete de la primera página
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const tag = (o, n) => String.fromCharCode(...b.subarray(o, o + n));
+    if (b[p] === 1 && tag(p + 1, 6) === "vorbis") {
+      const channels = b[p + 11], rate = dv.getUint32(p + 12, true);
+      const nominal = dv.getInt32(p + 20, true);
+      let bitrate = nominal > 0 ? nominal : 0, estimated = false;
+      if (!bitrate && size && dur) { bitrate = Math.round(size * 8 / dur); estimated = true; }
+      return { codec: "Vorbis", lossless: false, sampleRate: rate || null, channels, bitrate: bitrate || null, estimated };
+    }
+    if (tag(p, 8) === "OpusHead") {
+      const channels = b[p + 9];
+      const bitrate = size && dur ? Math.round(size * 8 / dur) : 0;   // Opus siempre se decodifica a 48 kHz: no se da una frecuencia «del archivo»
+      return { codec: "Opus", lossless: false, sampleRate: null, channels, bitrate: bitrate || null, estimated: true };
+    }
+    if (b[p] === 0x7f && tag(p + 1, 4) === "FLAC") {
+      const info = this.flac(b, p + 13);                              // paquete: 0x7F «FLAC» (5) + versión (2) + cabeceras (2) + «fLaC» (4) = 13
+      return info ? Object.assign(info, { codec: "FLAC" }) : null;
+    }
+    return null;
+  },
+
+  /* ---------- MP3 / AAC ADTS ---------- */
+  mpeg(b, o, size, dur) {
+    const lim = Math.min(b.length - 4, o + 65536);
+    for (let i = o; i < lim; i++) {
+      if (b[i] !== 0xff || (b[i + 1] & 0xe0) !== 0xe0) continue;
+      const v = (b[i + 1] >> 3) & 3, layer = (b[i + 1] >> 1) & 3;
+      if (v === 1) continue;                                          // versión reservada
+      if (layer === 0) {                                              // ADTS (AAC): layer 00
+        if ((b[i + 1] & 0xf6) !== 0xf0) continue;
+        const rates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+        const rate = rates[(b[i + 2] >> 2) & 15];
+        if (!rate) continue;
+        const channels = ((b[i + 2] & 1) << 2) | (b[i + 3] >> 6);
+        const bitrate = size && dur ? Math.round(size * 8 / dur) : 0;
+        return { codec: "AAC", lossless: false, sampleRate: rate, channels: channels || null, bitrate: bitrate || null, estimated: true };
+      }
+      const brIdx = b[i + 2] >> 4, srIdx = (b[i + 2] >> 2) & 3;
+      if (brIdx === 0 || brIdx === 15 || srIdx === 3) continue;
+      const mpeg1 = v === 3;
+      const L = 4 - layer;                                            // 3 = Layer III
+      const tables = {
+        "1-1": [32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448], "1-2": [32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+        "1-3": [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], "2-1": [32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+        "2-2": [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160], "2-3": [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]
+      };
+      const table = tables[(mpeg1 ? 1 : 2) + "-" + L];
+      const baseRates = [44100, 48000, 32000];
+      const rate = baseRates[srIdx] / (v === 3 ? 1 : v === 2 ? 2 : 4);
+      const bitrate = table[brIdx - 1] * 1000;
+      const channels = (b[i + 3] >> 6) === 3 ? 1 : 2;
+      // Xing/Info (VBR/CBR) o VBRI: con totales se calcula el bitrate medio; sin ellos, el tamaño entre la duración
+      const sideInfo = mpeg1 ? (channels === 1 ? 17 : 32) : (channels === 1 ? 9 : 17);
+      const x = i + 4 + sideInfo;
+      const marker = x + 4 <= b.length ? String.fromCharCode(b[x], b[x + 1], b[x + 2], b[x + 3]) : "";
+      const codec = L === 3 ? "MP3" : L === 2 ? "MP2" : "MP1";
+      let avg = bitrate, estimated = false;
+      if (marker === "Xing" || marker === "Info") {
+        const flags = b[x + 7];
+        const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+        if (marker === "Xing" && (flags & 3) === 3 && x + 16 <= b.length) {
+          const frames = dv.getUint32(x + 8, false), bytes = dv.getUint32(x + 12, false);
+          const spf = L === 1 ? 384 : (L === 2 || mpeg1) ? 1152 : 576;
+          if (frames > 0 && bytes > 0) avg = Math.round(bytes * 8 / (frames * spf / rate));
+          estimated = true;
+        } else if (marker === "Xing" && size && dur) { avg = Math.round(size * 8 / dur); estimated = true; }
+      } else if (marker === "VBRI" || (b[i + 36] === 0x56 && b[i + 37] === 0x42 && b[i + 38] === 0x52 && b[i + 39] === 0x49)) {
+        if (size && dur) { avg = Math.round(size * 8 / dur); estimated = true; }
+      }
+      return { codec, lossless: false, sampleRate: rate, channels, bitrate: avg, estimated };
+    }
+    return null;
+  },
+
+  /* ---------- MP4 / M4A (ALAC o AAC) ---------- */
+  async mp4(r, dur) {
+    let off = 0, moov = null;
+    for (let guard = 0; guard < 64 && !moov; guard++) {
+      const h = await r.read(off, 16);
+      if (h.length < 8) break;
+      const dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
+      let size = dv.getUint32(0, false), head = 8;
+      const type = String.fromCharCode(h[4], h[5], h[6], h[7]);
+      if (size === 1 && h.length >= 16) { size = dv.getUint32(8, false) * 4294967296 + dv.getUint32(12, false); head = 16; }
+      if (size < 8) break;
+      if (type === "moov") {
+        if (size > 12 * 1024 * 1024) return null;                       // índice demasiado grande: no se analiza
+        const body = await this.readAll(r, off + head, size - head);
+        moov = body;
+      } else off += size;
+    }
+    if (!moov) return null;
+    const stsd = this.findBox(moov, ["trak", "mdia", "minf", "stbl", "stsd"], true);
+    if (!stsd || stsd.length < 16 + 36) return null;
+    const dv = new DataView(stsd.buffer, stsd.byteOffset, stsd.byteLength);
+    const e = 8;                                                         // tras versión+banderas (4) y número de entradas (4)
+    const fmt = String.fromCharCode(stsd[e + 4], stsd[e + 5], stsd[e + 6], stsd[e + 7]);
+    const entrySize = dv.getUint32(e, false);
+    const ver = dv.getUint16(e + 16, false);
+    const channels = dv.getUint16(e + 24, false), sampleSize = dv.getUint16(e + 26, false);
+    let rate = dv.getUint32(e + 32, false) >>> 16;                       // 16.16
+    const kids = e + 36 + (ver === 1 ? 16 : ver === 2 ? 36 : 0);
+    const end = Math.min(stsd.length, e + entrySize);
+    if (fmt === "alac") {
+      const cookie = this.childBox(stsd, kids, end, "alac");
+      if (cookie && cookie.length >= 28) {                              // 4 (versión) + cookie ALAC
+        const cdv = new DataView(cookie.buffer, cookie.byteOffset, cookie.byteLength);
+        const bits = cookie[4 + 5], cRate = cdv.getUint32(4 + 20, false);
+        return { codec: "ALAC", lossless: true, sampleRate: cRate || rate || null, bitDepth: bits || sampleSize || null, channels: cookie[4 + 9] || channels || null };
+      }
+      return { codec: "ALAC", lossless: true, sampleRate: rate || null, bitDepth: sampleSize || null, channels: channels || null };
+    }
+    if (fmt === "mp4a") {
+      const esds = this.childBox(stsd, kids, end, "esds");
+      let bitrate = 0, estimated = false, codec = "AAC";
+      if (esds) {
+        // esds: versión/banderas (4) + ES_Descriptor (0x03) que contiene el DecoderConfigDescriptor (0x04): tipo de objeto, bufferSize, bitrate máx. y medio
+        const readLen = (from) => { let n = 0, p = from, k = 0; while (p < esds.length && k < 4) { const c = esds[p++]; n = (n << 7) | (c & 127); k++; if (!(c & 128)) break; } return { n, p }; };
+        let p = 4;
+        if (esds[p] === 0x03) {
+          p = readLen(p + 1).p;
+          const flags = esds[p + 2];
+          p += 3;
+          if (flags & 0x80) p += 2;
+          if (flags & 0x40) p += 1 + esds[p];
+          if (flags & 0x20) p += 2;
+        }
+        if (esds[p] === 0x04) {
+          p = readLen(p + 1).p;
+          const edv = new DataView(esds.buffer, esds.byteOffset, esds.byteLength);
+          if (p + 13 <= esds.length) {
+            if (esds[p] === 0x6b) codec = "MP3";                         // objectTypeIndication 0x6B = audio MPEG-1 dentro de MP4
+            const max = edv.getUint32(p + 5, false), avg = edv.getUint32(p + 9, false);
+            bitrate = avg > 0 ? avg : 0;
+            if (!bitrate && max > 0) { bitrate = max; estimated = true; }
+          }
+        }
+      }
+      if (!bitrate && r.size && dur) { bitrate = Math.round(r.size * 8 / dur); estimated = true; }
+      return { codec, lossless: false, sampleRate: rate || null, channels: channels || null, bitrate: bitrate || null, estimated };
+    }
+    return { codec: fmt.trim().toUpperCase(), lossless: null };
+  },
+
+  async readAll(r, offset, length) {
+    const parts = []; let got = 0;
+    while (got < length) {
+      const chunk = await r.read(offset + got, Math.min(length - got, 2 * 1024 * 1024));
+      if (!chunk.length) break;
+      parts.push(chunk); got += chunk.length;
+    }
+    const out = new Uint8Array(got); let p = 0;
+    parts.forEach((c) => { out.set(c, p); p += c.length; });
+    return out;
+  },
+
+  // Entra por los cuadros (cajas) de MP4 siguiendo una ruta; con «first» elige el primero de audio (hdlr = soun) entre varias pistas
+  findBox(buf, path, audioOnly) {
+    let cur = buf;
+    for (let i = 0; i < path.length; i++) {
+      const want = path[i];
+      let o = 0, found = null;
+      while (o + 8 <= cur.length) {
+        const dv = new DataView(cur.buffer, cur.byteOffset, cur.byteLength);
+        const size = dv.getUint32(o, false);
+        const type = String.fromCharCode(cur[o + 4], cur[o + 5], cur[o + 6], cur[o + 7]);
+        if (size < 8 || o + size > cur.length) break;
+        if (type === want) {
+          const body = cur.subarray(o + 8, o + size);
+          if (want === "trak" && audioOnly) {
+            const mdia = this.findBox(body, ["mdia", "hdlr"], false);
+            if (!(mdia && mdia.length >= 12 && String.fromCharCode(mdia[8], mdia[9], mdia[10], mdia[11]) === "soun")) { o += size; continue; }
+          }
+          found = body; break;
+        }
+        o += size;
+      }
+      if (!found) return null;
+      cur = found;
+    }
+    return cur;
+  },
+
+  // Caja hija dentro de una entrada de muestra (desde «from» hasta «end»)
+  childBox(buf, from, end, type) {
+    let o = from;
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    while (o + 8 <= end) {
+      const size = dv.getUint32(o, false);
+      const t = String.fromCharCode(buf[o + 4], buf[o + 5], buf[o + 6], buf[o + 7]);
+      if (size < 8 || o + size > end) break;
+      if (t === type) return buf.subarray(o + 8, o + size);
+      o += size;
+    }
+    return null;
+  },
+
+  /* ---------- Clasificación y texto ---------- */
+
+  khz(rate) { return (rate / 1000).toFixed(rate % 1000 ? 1 : 0).replace(/(\.\d)0$/, "$1"); },
+
+  classify(info) {
+    if (!info || (info.lossless === null && !info.bitrate) || (!info.codec)) return { tier: "unknown", text: "Unknown", detail: "No hay datos suficientes para identificar la calidad de este archivo." };
+    const note = " Calidad del archivo de origen; la salida real depende del dispositivo (remuestreo de Android, Bluetooth, altavoz).";
+    if (info.lossless === true) {
+      const hires = (info.bitDepth || 0) > 16 || (info.sampleRate || 0) > 48000;
+      const spec = [info.bitDepth ? info.bitDepth + "-bit" : "", info.sampleRate ? this.khz(info.sampleRate) + " kHz" : ""].filter(Boolean).join(" / ");
+      const name = hires ? "Hi-Res Lossless" : "Lossless";
+      return { tier: hires ? "hires" : "lossless", text: name + (spec ? " · " + spec : ""), detail: name + " (" + info.codec + (spec ? ", " + spec : "") + ")." + note };
+    }
+    if (info.lossless === false) {
+      const kbps = info.bitrate ? Math.round(info.bitrate / 1000) : 0;
+      if (!kbps) return { tier: "unknown", text: "Unknown · " + info.codec, detail: info.codec + ": no se pudo leer el bitrate." };
+      const high = (info.codec === "Vorbis" || info.codec === "Opus") ? kbps >= 128 : kbps >= 256;
+      const name = high ? "High Quality" : "Standard";
+      return { tier: high ? "high" : "standard", text: name + " · " + info.codec + " · " + (info.estimated ? "~" : "") + kbps + " kbps", detail: name + " (con pérdida: " + info.codec + (info.estimated ? ", bitrate medio estimado" : "") + ")." + note };
+    }
+    return { tier: "unknown", text: "Unknown", detail: "No hay datos suficientes para identificar la calidad de este archivo." };
+  }
+};
+
+/* =========================================================
+   GESTO: DESLIZAR HACIA ABAJO PARA CERRAR EL REPRODUCTOR (v1.07)
+   Funciona en los dos diseños (Pulsar RM e Inmersive). El reproductor acompaña al dedo (desplazamiento + un poco menos de tamaño y
+   opacidad); al pasar el umbral se cierra con una animación y vuelve a la pantalla anterior (la misma acción que el botón ⌄: Router.go
+   a la última pantalla base, donde aparece el mini reproductor); si no, regresa suave a su sitio. No toca el motor de audio: la
+   reproducción no se interrumpe ni se duplica. No arranca sobre botones, barras, menús ni ventanas, y solo se activa si el movimiento
+   es claramente vertical (los gestos horizontales y el desplazamiento interno no se ven afectados).
+   ========================================================= */
+const PlayerSwipe = {
+  THRESHOLD: 130,      // px arrastrados para cerrar
+  FLICK: 0.55,         // px/ms: un deslizamiento rápido también cierra (si pasó de 50 px)
+  view: null,
+  start: null,
+  mode: "",            // "" sin decidir · "v" arrastre vertical · "h" otro gesto (se ignora)
+  closing: false,      // mientras se cierra: immersive.js no crea el «fantasma» de la pantalla (ya la animamos aquí)
+  timer: 0,
+
+  // Todo lo que se pueda tocar o arrastrar dentro del reproductor queda fuera del gesto
+  BLOCK: 'button, a, input, select, textarea, [role="slider"], [data-progress], .progress-container, .popover, .im-menu, .sheet, .confirm, .vs-menu-items, .eq-bars, [contenteditable]',
+
+  init() {
+    this.view = document.getElementById("view-player");
+    if (!this.view) return;
+    this.view.addEventListener("touchstart", (event) => this.onStart(event), { passive: true });
+    this.view.addEventListener("touchmove", (event) => this.onMove(event), { passive: false });
+    this.view.addEventListener("touchend", (event) => this.onEnd(event), { passive: true });
+    this.view.addEventListener("touchcancel", () => this.cancel(true), { passive: true });
+  },
+
+  reduced() { return typeof UI.prefersReducedMotion === "function" && UI.prefersReducedMotion(); },
+
+  blocked(target) {
+    if (Router.current !== "player" || this.closing) return true;
+    if (target && target.closest && target.closest(this.BLOCK)) return true;
+    if (typeof PlayerStyle !== "undefined" && PlayerStyle.ready && (PlayerStyle.menuOpen() || PlayerStyle.canvasExpanded)) return true;
+    if (UI.el && UI.el.playerMenu && !UI.el.playerMenu.classList.contains("hidden")) return true;
+    if (document.body.classList.contains("no-scroll")) return true;      // hay una ventana abierta
+    if (this.view.scrollTop > 2) return true;                            // el reproductor se está desplazando por dentro
+    return false;
+  },
+
+  onStart(event) {
+    this.start = null;
+    this.mode = "";
+    if (event.touches.length !== 1 || this.blocked(event.target)) return;
+    const touch = event.touches[0];
+    this.start = { x: touch.clientX, y: touch.clientY, t: performance.now(), dy: 0 };
+  },
+
+  onMove(event) {
+    if (!this.start || event.touches.length !== 1) { if (this.mode === "v") this.cancel(true); return; }
+    const touch = event.touches[0];
+    const dx = touch.clientX - this.start.x, dy = touch.clientY - this.start.y;
+    if (!this.mode) {
+      if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
+      this.mode = dy > 0 && dy > Math.abs(dx) * 1.6 ? "v" : "h";          // hacia abajo y claramente vertical; lo demás no es de este gesto
+      if (this.mode === "v") { this.view.style.transition = "none"; this.view.style.willChange = "transform, opacity"; }
+    }
+    if (this.mode !== "v") return;
+    if (event.cancelable) event.preventDefault();
+    const drag = Math.max(0, dy);
+    this.start.dy = drag;
+    const height = this.view.clientHeight || window.innerHeight;
+    const progress = Math.min(1, drag / (height * 0.7));
+    this.view.style.transform = "translate3d(0," + Math.round(drag * 0.92) + "px,0) scale(" + (1 - progress * 0.07).toFixed(4) + ")";
+    this.view.style.opacity = String(Math.max(0.2, 1 - progress * 1.05).toFixed(3));
+  },
+
+  onEnd() {
+    if (!this.start || this.mode !== "v") { this.start = null; this.mode = ""; return; }
+    const elapsed = Math.max(1, performance.now() - this.start.t);
+    const drag = this.start.dy, speed = drag / elapsed;
+    this.start = null;
+    this.mode = "";
+    if (drag >= this.THRESHOLD || (speed >= this.FLICK && drag > 50)) this.finish();
+    else this.cancel(false);
+  },
+
+  // No llegó al umbral: vuelve suavemente a su posición original
+  cancel(instant) {
+    clearTimeout(this.timer);
+    this.start = null;
+    this.mode = "";
+    const view = this.view;
+    if (!view) return;
+    if (instant || this.reduced()) { this.clear(); return; }
+    view.style.transition = "transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease";
+    view.style.transform = "translate3d(0,0,0) scale(1)";
+    view.style.opacity = "1";
+    this.timer = setTimeout(() => this.clear(), 360);
+  },
+
+  clear() {
+    const view = this.view;
+    if (!view) return;
+    view.style.transition = "";
+    view.style.transform = "";
+    view.style.opacity = "";
+    view.style.willChange = "";
+  },
+
+  // Superó el umbral: termina de salir hacia abajo y vuelve a la pantalla anterior
+  finish() {
+    const view = this.view;
+    this.closing = true;
+    clearTimeout(this.timer);
+    const done = () => {
+      clearTimeout(this.timer);
+      const root = document.documentElement;
+      root.classList.add("ps-swipe-back");
+      try { Router.go(Router.lastBase); } catch (error) { console.warn("No se pudo cerrar el reproductor:", error); }
+      // el reproductor (ya oculto por el router) recupera sus estilos para la próxima vez; la pantalla anterior entra con su propio fundido
+      requestAnimationFrame(() => requestAnimationFrame(() => { this.clear(); this.closing = false; }));
+      setTimeout(() => root.classList.remove("ps-swipe-back"), 520);
+    };
+    if (this.reduced()) { done(); return; }
+    const height = view.clientHeight || window.innerHeight;
+    view.style.transition = "transform 0.26s cubic-bezier(0.4, 0, 0.9, 0.6), opacity 0.24s ease-in";
+    view.style.transform = "translate3d(0," + Math.round(height * 0.55) + "px,0) scale(0.92)";
+    view.style.opacity = "0";
+    this.timer = setTimeout(done, 270);
+  }
+};
+
+/* =========================================================
    PANTALLA DE LETRAS (v1.04)
    La letra tiene su pantalla propia: título, vista sincronizada o texto, personalización rápida, fondo con
    la portada difuminada y pantalla encendida mientras se lee. El dibujo de las líneas es el de la v1.03.
@@ -328,16 +1177,40 @@ const LyricsScreen = {
     }
   },
 
+  optionsOpen() {
+    const box = $("lyrics-options");
+    return Boolean(box) && !box.classList.contains("hidden");
+  },
+
   toggleOptions(force) {
     const box = $("lyrics-options"), button = $("lyrics-options-btn");
+    if (!box) return;
     const open = typeof force === "boolean" ? force : box.classList.contains("hidden");
     box.classList.toggle("hidden", !open);
-    button.setAttribute("aria-expanded", String(open));
-    button.classList.toggle("selected", open);
+    // v1.07: al abrir o cerrar se limpia cualquier arrastre a medias, y html.im-ly-opts activa/desactiva la capa que cierra al tocar fuera (Inmersive)
+    box.classList.remove("dragging");
+    box.style.transform = "";
+    box.style.opacity = "";
+    document.documentElement.classList.toggle("im-ly-opts", open);
+    if (button) {
+      button.setAttribute("aria-expanded", String(open));
+      button.classList.toggle("selected", open);
+    }
+    const menuButton = $("im-ly-more");
+    if (menuButton && open) menuButton.setAttribute("aria-expanded", "false");
+  },
+
+  // v1.07 (modo Pulsar RM): Centrar, adelantar, retrasar y Editar viven en un panel que se despliega desde la cabecera (no ocupan espacio al leer)
+  toggleTools(force) {
+    const root = document.documentElement, button = $("lyrics-tools-btn");
+    const open = typeof force === "boolean" ? force : !root.classList.contains("ly-tools");
+    root.classList.toggle("ly-tools", open);
+    if (button) { button.setAttribute("aria-expanded", String(open)); button.classList.toggle("selected", open); }
+    if (typeof Lyrics !== "undefined" && Lyrics.live && Lyrics.live()) setTimeout(() => Lyrics.center(false, true), 520); // la letra se recentra cuando el panel termina de moverse
   },
 
   onRoute(name) {
-    if (name !== "lyrics") this.toggleOptions(false);
+    if (name !== "lyrics") { this.toggleOptions(false); this.toggleTools(false); }
     this.applyWake();
   },
 
@@ -732,7 +1605,7 @@ const SongInfo = {
       ["Género", dash(song.genre)], ["Año", dash(song.year)], ["Pista", dash(track)],
       ["Duración", song.duration ? UI.formatTime(song.duration) : "—"],
       ["Formato", dash(this.format(song))],
-      ["Calidad", dash(song.bitrate ? Math.round(song.bitrate / 1000) + " kbps" : "")],
+      ["Calidad", `<span data-info-extra="quality">${dash(song.bitrate ? Math.round(song.bitrate / 1000) + " kbps" : "")}</span>`],
       ["Frecuencia de muestreo", `<span data-info-extra="sampleRate">—</span>`],
       ["Canales", `<span data-info-extra="channels">—</span>`],
       ["Tamaño", this.fmtSize(song.size)],
@@ -769,6 +1642,13 @@ const SongInfo = {
     if (song.genre) links.push(`<button type="button" class="chip-btn" data-col="genre" data-key="${encodeURIComponent(song.genre)}" data-parent="info">${Icons.tag}<span>${UI.escapeHTML(song.genre)}</span></button>`);
     $("info-links").innerHTML = links.join("");
     this.loadNative(song);
+    if (typeof AudioQuality !== "undefined") {     // v1.07: calidad real del archivo (origen)
+      AudioQuality.get(song).then((info) => {
+        if (this.songId !== song.id) return;
+        const el = document.querySelector('[data-info-extra="quality"]');
+        if (el && info) el.textContent = AudioQuality.classify(info).text;
+      });
+    }
   },
 
   // Detalle técnico desde Android (frecuencia de muestreo, canales)
@@ -1090,6 +1970,7 @@ const LibraryScan = {
     song.disc = Number(m.disc) || 0;
     if (Number(m.duration)) song.duration = Number(m.duration);
     song.bitrate = Number(m.bitrate) || song.bitrate || 0;
+    if (song.custom) ["album", "albumArtist", "genre", "year", "artist"].forEach((k) => { if (k in song.custom) song[k] = song.custom[k]; }); // v1.07: lo editado en «Editar el álbum» no se pisa
     song.coverFile = m.coverFile || "";
     song.lyricsHint = m.lyricsHint || "";
     song.lrcUri = m.lrcUri || "";
@@ -1463,6 +2344,7 @@ const LibraryBrowse = {
     const kindLabel = { album: "Álbum", artist: "Artista", genre: "Género" }[kind];
     $("col-title").textContent = title || kindLabel;
     $("col-sub").textContent = [kindLabel, extra && !this.unknownArtist(extra) ? extra : "", `${songs.length} ${songs.length === 1 ? "canción" : "canciones"}`, secs ? LibraryBrowse.long(secs) : ""].filter(Boolean).join(" · ");
+    if (typeof MusicEdit !== "undefined") MusicEdit.syncCollectionButton();
     list.classList.add("animate");
     list.innerHTML = songs.length ? songs.map((s, i) => UI.songRow(s, i)).join("")
       : `<div class="empty"><div class="empty-icon">${Icons.note}</div><h3>Ya no hay canciones aquí</h3><p>Se quitaron de la biblioteca.</p></div>`;
@@ -1893,6 +2775,8 @@ const Features = {
 
   init() {
     this.safe("letras", () => LyricsScreen.init());
+    this.safe("gesto de cierre del reproductor", () => PlayerSwipe.init());
+    this.safe("foto del artista y álbum", () => MusicEdit.init());
     this.safe("temporizador", () => SleepTimer.init());
     this.safe("cola", () => QueueScreen.init());
     this.safe("información", () => SongInfo.init());
@@ -1921,6 +2805,7 @@ const Features = {
 
   afterLoad() {
     this.safe("rendimiento", () => Performance.afterLoad());
+    this.safe("fotos de artistas", () => MusicEdit.load());
     this.safe("pestañas", () => LibraryBrowse.syncTabs());
     this.safe("carpetas", () => { LibraryScan.renderFolders(); LibraryScan.renderLast(); });
     this.safe("temporizador", () => SleepTimer.refresh());
@@ -1987,6 +2872,22 @@ const Features = {
       // Letras
       case "battery-optimization": Native.call("requestIgnoreBatteryOptimizations"); break;
       case "lyrics-options": LyricsScreen.toggleOptions(); break;
+      case "lyrics-tools": LyricsScreen.toggleTools(); break;
+      // v1.07: foto del artista y edición de álbum
+      case "album-edit": MusicEdit.fromPlayer("album"); break;
+      case "artist-photo": MusicEdit.fromPlayer("artist"); break;
+      case "album-edit-save": MusicEdit.saveAlbum(); break;
+      case "album-edit-cancel": MusicEdit.closeAlbum(); break;
+      case "album-pick-image": document.getElementById("album-cover-file").click(); break;
+      case "album-remove-image": MusicEdit.albumRemoveCover(); break;
+      case "artist-photo-add": MusicEdit.choosePhotoFile("add"); break;
+      case "artist-photo-change": MusicEdit.choosePhotoFile("change"); break;
+      case "artist-photo-delete": MusicEdit.deletePhoto(); break;
+      case "artist-close": MusicEdit.closeArtist(); break;
+      case "music-pick-artist": MusicEdit.openPick("artist"); break;
+      case "music-pick-album": MusicEdit.openPick("album"); break;
+      case "pick-close": MusicEdit.closePick(); break;
+      case "col-edit": MusicEdit.collectionEdit(); break;
       case "lyrics-center": Lyrics.recenter(); break;
       // Cola
       case "queue-add": QueueScreen.openPicker(); break;

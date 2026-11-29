@@ -113,6 +113,8 @@
           <button type="button" id="player-menu-button" class="close-player more-btn" data-action="menu" aria-label="Más opciones" aria-haspopup="true" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="5.5" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="18.5" r="1.7" fill="currentColor"/></svg></button>
           <div id="player-menu" class="popover hidden" role="menu">
             <button type="button" role="menuitem" data-action="edit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5l.9-4L16 4.9a2 2 0 0 1 2.8 0l.3.3a2 2 0 0 1 0 2.8L8.5 18.6z"/><path d="M14.3 6.6l3.1 3.1"/></g></svg><span>Editar información</span></button>
+            <button type="button" role="menuitem" data-action="album-edit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/></g></svg><span>Editar el álbum</span></button>
+            <button type="button" role="menuitem" data-action="artist-photo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.9-3.6 3.6-5.5 7-5.5s6.1 1.9 7 5.5"/></g></svg><span>Foto del artista</span></button>
             <button type="button" role="menuitem" data-view="info"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.1"/></g></svg><span>Información de la canción</span></button>
             <button type="button" role="menuitem" data-view="timer"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.8M9.6 3h4.8M18.6 6.2l1.2-1.2"/></g></svg><span>Temporizador</span></button>
           </div>
@@ -165,6 +167,8 @@
           </div>
           <div id="im-menu" class="im-menu hidden" role="menu">
             <button type="button" role="menuitem" data-action="edit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5l.9-4L16 4.9a2 2 0 0 1 2.8 0l.3.3a2 2 0 0 1 0 2.8L8.5 18.6z"/><path d="M14.3 6.6l3.1 3.1"/></g></svg><span>Editar información</span></button>
+            <button type="button" role="menuitem" data-action="album-edit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/></g></svg><span>Editar el álbum</span></button>
+            <button type="button" role="menuitem" data-action="artist-photo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.9-3.6 3.6-5.5 7-5.5s6.1 1.9 7 5.5"/></g></svg><span>Foto del artista</span></button>
             <button type="button" role="menuitem" data-view="info"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.1"/></g></svg><span>Información de la canción</span></button>
             <button type="button" role="menuitem" data-view="timer"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.8M9.6 3h4.8M18.6 6.2l1.2-1.2"/></g></svg><span>Temporizador</span></button>
             <button type="button" role="menuitem" data-view="eq"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="3" x2="6" y2="21"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="18" y1="3" x2="18" y2="21"/><circle cx="6" cy="9" r="2.6" fill="currentColor"/><circle cx="12" cy="15" r="2.6" fill="currentColor"/><circle cx="18" cy="7" r="2.6" fill="currentColor"/></g></svg><span>Ecualizador</span></button>
@@ -212,6 +216,7 @@
             <button type="button" role="menuitem" data-im-ly="controls"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.5v13L19 12z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Controles de reproducción</span></button>
             <button type="button" role="menuitem" data-action="back"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Volver al reproductor</span></button>
         </div>
+        <button type="button" id="lyrics-tools-btn" class="close-player lyrics-tools-btn" data-action="lyrics-tools" aria-label="Sincronización y edición de la letra" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></g></svg></button>
         <button type="button" id="lyrics-options-btn" class="close-player" data-action="lyrics-options" aria-label="Personalizar la letra" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></g></svg></button>
       </header>
       <div id="lyrics-bar" class="lyrics-bar no-data no-sync">
@@ -227,50 +232,58 @@
         </div>
       </div>
 
-      <div id="lyrics-options" class="lyrics-options hidden" aria-label="Personalizar la letra">
-        <div class="opt-row">
+      <!-- Ajustes de la letra. Pulsar RM: panel en línea (como siempre). Inmersive (v1.07): ventana de cristal con su propia cabecera,
+           cierre con ✕, tocando fuera, con Atrás o deslizando hacia abajo (todo lo «im-only» solo se ve en Inmersive). Los mismos controles
+           (data-seg / data-toggle) sirven a los dos diseños. -->
+      <div id="im-ly-scrim" class="im-only im-ly-scrim" data-im-ly="close-options" aria-hidden="true"></div>
+      <div id="lyrics-options" class="lyrics-options hidden" role="group" aria-label="Personalizar la letra">
+        <div class="im-only im-opt-head">
+          <span class="im-opt-grip" data-im-ly="grip" aria-hidden="true"></span>
+          <button type="button" class="im-opt-close" data-im-ly="close-options" aria-label="Cerrar los ajustes de la letra"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 7L7 17"/></g></svg></button>
+        </div>
+        <div class="opt-row opt-vista">
           <span class="set-label">Vista</span>
           <div class="seg" role="radiogroup" aria-label="Vista de la letra" data-seg="lyricsView">
-            <button type="button" role="radio" aria-checked="false" data-val="sync">Sincronizada</button>
-            <button type="button" role="radio" aria-checked="false" data-val="plain">Texto</button>
+            <button type="button" role="radio" aria-checked="false" data-val="sync"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></g></svg><span class="tx">Sincronizada</span></button>
+            <button type="button" role="radio" aria-checked="false" data-val="plain"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M5 12h14M5 17h9"/></g></svg><span class="tx">Texto</span></button>
           </div>
         </div>
-        <div class="opt-row">
+        <div class="opt-row opt-anim">
           <span class="set-label">Animación</span>
           <div class="seg" role="radiogroup" aria-label="Animación de la letra" data-seg="lyricsAnim">
-            <button type="button" role="radio" aria-checked="false" data-val="flow">Fluida</button>
-            <button type="button" role="radio" aria-checked="false" data-val="letters">Palabra por palabra</button>
-            <button type="button" role="radio" aria-checked="false" data-val="scale">Escala</button>
+            <button type="button" role="radio" aria-checked="false" data-val="flow"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12c2.5-5 5-5 7.5 0s5 5 7.5 0c.9-1.7 1.8-2.7 3-3"/></g></svg><span class="tx">Fluida</span></button>
+            <button type="button" role="radio" aria-checked="false" data-val="letters" aria-label="Palabra por palabra"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18l4.5-11L13 18M5.8 14h5.4"/><path d="M16 11v7M16 14.5a3 3 0 0 1 5 0V18"/></g></svg><span class="tx">Palabra por palabra</span></button>
+            <button type="button" role="radio" aria-checked="false" data-val="scale"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></g></svg><span class="tx">Escala</span></button>
           </div>
         </div>
-        <div class="opt-row">
+        <div class="opt-row opt-size">
           <span class="set-label">Tamaño</span>
           <div class="seg" role="radiogroup" aria-label="Tamaño de la letra" data-seg="lyricsSize">
-            <button type="button" role="radio" aria-checked="false" data-val="small">Pequeño</button>
-            <button type="button" role="radio" aria-checked="false" data-val="medium">Medio</button>
-            <button type="button" role="radio" aria-checked="false" data-val="large">Grande</button>
+            <button type="button" role="radio" aria-checked="false" data-val="small" aria-label="Tamaño pequeño"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18l4-9 4 9M7.4 15h5.2"/></g></svg><span class="tx">Pequeño</span></button>
+            <button type="button" role="radio" aria-checked="false" data-val="medium" aria-label="Tamaño medio"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19l5-12 5 12M6.9 15h6.2"/></g></svg><span class="tx">Medio</span></button>
+            <button type="button" role="radio" aria-checked="false" data-val="large" aria-label="Tamaño grande"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l6-15 6 15M6.4 15.5h7.2"/></g></svg><span class="tx">Grande</span></button>
           </div>
         </div>
-        <div class="opt-row">
+        <div class="opt-row opt-space">
           <span class="set-label">Espaciado</span>
           <div class="seg" role="radiogroup" aria-label="Espaciado entre líneas" data-seg="lyricsSpacing">
-            <button type="button" role="radio" aria-checked="false" data-val="compact">Compacto</button>
-            <button type="button" role="radio" aria-checked="false" data-val="normal">Normal</button>
-            <button type="button" role="radio" aria-checked="false" data-val="wide">Amplio</button>
+            <button type="button" role="radio" aria-checked="false" data-val="compact" aria-label="Espaciado compacto"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9.5h14M5 12h14M5 14.5h14"/></g></svg><span class="tx">Compacto</span></button>
+            <button type="button" role="radio" aria-checked="false" data-val="normal" aria-label="Espaciado normal"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14M5 12h14M5 16h14"/></g></svg><span class="tx">Normal</span></button>
+            <button type="button" role="radio" aria-checked="false" data-val="wide" aria-label="Espaciado amplio"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M5 12h14M5 18h14"/></g></svg><span class="tx">Amplio</span></button>
           </div>
         </div>
-        <div class="opt-row">
+        <div class="opt-row opt-row-bg">
           <span class="set-label">Fondo</span>
           <div class="seg" role="radiogroup" aria-label="Fondo de la letra" data-seg="lyricsBg">
             <button type="button" role="radio" aria-checked="false" data-val="theme">Del tema</button>
             <button type="button" role="radio" aria-checked="false" data-val="cover">Portada</button>
           </div>
         </div>
-        <label class="eq-switch set-row"><span>Desplazamiento automático<small>La letra sigue a la canción sola</small></span>
+        <label class="eq-switch set-row opt-auto"><span><span class="im-ico-wrap im-only"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M7.5 14.5L12 19l4.5-4.5"/></g></svg></span>Desplazamiento automático<small>La letra sigue a la canción sola</small></span>
           <input type="checkbox" data-toggle="lyricsAutoScroll"><span class="eq-switch-ui" aria-hidden="true"></span></label>
-        <label class="eq-switch set-row"><span>Mantener la pantalla encendida<small>Solo mientras ves la letra</small></span>
+        <label class="eq-switch set-row opt-awake"><span><span class="im-ico-wrap im-only"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.6"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18"/></g></svg></span>Mantener la pantalla encendida<small>Solo mientras ves la letra</small></span>
           <input type="checkbox" data-toggle="keepScreenOn"><span class="eq-switch-ui" aria-hidden="true"></span></label>
-        <button type="button" class="link-btn" data-action="open-lyrics-settings">Fuente, duetos y más en Ajustes</button>
+        <button type="button" class="link-btn" data-action="open-lyrics-settings"><svg class="icon im-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></g></svg><span>Fuente, duetos y más en Ajustes</span></button>
       </div>
 
       <div id="lyrics" class="lyrics is-empty" aria-live="off"></div>
@@ -379,6 +392,7 @@
       <div class="info-actions">
         <button type="button" class="add-music small" data-action="col-play">Reproducir</button>
         <button type="button" class="chip-btn" data-action="col-shuffle"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3.2c1.6 0 3 .8 3.9 2.1l3.8 5.8c.9 1.3 2.3 2.1 3.9 2.1H21"/><path d="M18.5 4.5L21 7l-2.5 2.5"/><path d="M18.5 14.5L21 17l-2.5 2.5"/><path d="M3 17h3.2c1.1 0 2.1-.4 2.9-1.1"/><path d="M13.6 8.4c.8-.7 1.8-1.1 2.9-1.1H21"/></g></svg><span>Aleatorio</span></button>
+        <button type="button" id="col-edit" class="chip-btn" data-action="col-edit" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5l.9-4L16 4.9a2 2 0 0 1 2.8 0l.3.3a2 2 0 0 1 0 2.8L8.5 18.6z"/><path d="M14.3 6.6l3.1 3.1"/></g></svg><span>Editar el álbum</span></button>
       </div>
       <div id="col-list" class="song-list"></div>
     </section>
@@ -682,6 +696,14 @@
         <small id="scan-last" class="set-hint"></small>
       </div>
       <div class="card">
+        <h3>Artistas y álbumes</h3>
+        <p>Personaliza lo que ves en el reproductor. Los cambios se guardan en Pulsar RM; los archivos de música no se modifican.</p>
+        <div class="set-actions">
+          <button type="button" class="chip-btn" data-action="music-pick-artist"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c.9-3.6 3.6-5.5 7-5.5s6.1 1.9 7 5.5"/></g></svg><span>Foto del artista en el reproductor</span></button>
+          <button type="button" class="chip-btn" data-action="music-pick-album"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/></g></svg><span>Editar el álbum</span></button>
+        </div>
+      </div>
+      <div class="card">
         <h3>Información musical</h3>
         <div id="lib-stats" class="stat-grid"></div>
       </div>
@@ -823,6 +845,65 @@
 </div>
 
 <input id="cover-file" class="sr-only" type="file" accept="image/*" tabindex="-1">
+<!-- v1.07 · Editar el álbum -->
+<div id="album-sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="album-heading">
+  <div class="sheet-backdrop" data-action="album-edit-cancel"></div>
+  <div class="sheet-panel">
+    <h3 id="album-heading">Editar el álbum</h3>
+    <p id="album-scope" class="file-name"></p>
+    <div class="edit-cover-row">
+      <div id="album-cover" class="edit-cover"></div>
+      <div class="edit-cover-actions">
+        <button type="button" class="chip-btn" data-action="album-pick-image">Portada del álbum</button>
+        <button type="button" class="chip-btn muted" data-action="album-remove-image">Quitar portada</button>
+      </div>
+    </div>
+    <label class="field"><span>Nombre del álbum</span><input id="album-name" type="text" maxlength="200" autocomplete="off" enterkeyhint="next"></label>
+    <label class="field"><span>Artista</span><input id="album-artist" type="text" maxlength="200" autocomplete="off" enterkeyhint="next"></label>
+    <label class="field"><span>Artista del álbum</span><input id="album-albumartist" type="text" maxlength="200" autocomplete="off" enterkeyhint="next"></label>
+    <div class="field-pair">
+      <label class="field"><span>Año</span><input id="album-year" type="text" inputmode="numeric" maxlength="4" autocomplete="off" enterkeyhint="next"></label>
+      <label class="field"><span>Género</span><input id="album-genre" type="text" maxlength="100" autocomplete="off" enterkeyhint="done"></label>
+    </div>
+    <p class="file-name">Los cambios se guardan en Pulsar RM. Los archivos de música no se modifican.</p>
+    <div class="sheet-actions">
+      <button type="button" class="ghost-btn" data-action="album-edit-cancel">Cancelar</button>
+      <button type="button" class="add-music" data-action="album-edit-save">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- v1.07 · Foto del artista en el reproductor -->
+<div id="artist-sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="artist-heading">
+  <div class="sheet-backdrop" data-action="artist-close"></div>
+  <div class="sheet-panel">
+    <h3 id="artist-heading">Foto del artista en el reproductor</h3>
+    <p id="artist-name" class="artist-sheet-name"></p>
+    <div class="artist-preview"><div id="artist-preview" class="artist-photo-big empty" role="img"></div></div>
+    <div id="artist-photos" class="artist-photos" role="radiogroup" aria-label="Fotos del artista"></div>
+    <div class="edit-cover-actions artist-actions">
+      <button type="button" class="chip-btn" data-action="artist-photo-add">Agregar foto</button>
+      <button type="button" id="artist-change" class="chip-btn" data-action="artist-photo-change">Cambiar</button>
+      <button type="button" id="artist-delete" class="chip-btn muted" data-action="artist-photo-delete">Eliminar</button>
+    </div>
+    <p class="file-name">Es independiente de la portada del álbum: se muestra junto al nombre del artista y sirve para todas sus canciones.</p>
+    <div class="sheet-actions"><button type="button" class="add-music" data-action="artist-close">Listo</button></div>
+  </div>
+</div>
+
+<!-- v1.07 · Elegir artista o álbum (desde Ajustes) -->
+<div id="pick-sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="pick-heading">
+  <div class="sheet-backdrop" data-action="pick-close"></div>
+  <div class="sheet-panel">
+    <h3 id="pick-heading">Elegir</h3>
+    <label class="field"><span>Buscar</span><input id="pick-filter" type="search" autocomplete="off" enterkeyhint="search"></label>
+    <div id="pick-list" class="pick-list"></div>
+    <div class="sheet-actions"><button type="button" class="ghost-btn" data-action="pick-close">Cerrar</button></div>
+  </div>
+</div>
+<input id="artist-photo-file" class="sr-only" type="file" accept="image/*" tabindex="-1">
+<input id="album-cover-file" class="sr-only" type="file" accept="image/*" tabindex="-1">
+
 
 <!-- Editor de letras -->
 <div id="lyrics-sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="lyrics-heading">

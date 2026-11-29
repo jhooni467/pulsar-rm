@@ -1764,7 +1764,7 @@ html[data-lspace="wide"] .lyrics .lyric-line.sec.tight.active:not(.plain) { marg
 
 /* Profundidad: la opacidad baja con la distancia a la línea que suena; el desenfoque es opcional (Ajustes → Letras) */
 .lyrics .lyric-line:not(.active):not(.plain):not(.gap):not(.sec) {
-  opacity: calc(1 - var(--d, 1) * 0.1);
+  opacity: max(0.42, calc(1 - var(--d, 1) * 0.1));   /* v1.07: nunca demasiado transparentes */
 }
 html[data-lblur="on"] .lyrics .lyric-line:not(.active):not(.plain):not(.gap):not(.sec) {
   filter: blur(calc(var(--d, 1) * 0.38px));
@@ -4375,3 +4375,83 @@ html.is-playing #stage .big-cover {
 @keyframes updIn  { from { opacity: 0; transform: translateY(16px) scale(0.96); } to { opacity: 1; transform: none; } }
 @keyframes updOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(10px) scale(0.97); } }
 @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+
+
+/* =========================================================
+   v1.07 — Letras: sin luz ni halos, línea actual en color de acento
+   Las animaciones de las letras tenían una capa de «luz» (::after con text-shadow recortada por una máscara) que en algunos
+   dispositivos se veía como bloques o bordes rectangulares detrás de las palabras. Se retira: el texto queda nítido y el color
+   (capa ::before, que revela el acento) sigue exactamente igual. Las variables --l y --h que escribe script.js ya no se usan.
+   ========================================================= */
+.lyric-line .lc::after,
+.lyric-line .lw::after,
+.lyric-preview .lc::after,
+.lyric-preview .lw::after { content: none !important; display: none !important; }
+/* Línea activa sin palabra por palabra (.nw): se resalta con el color de acento */
+#view-lyrics .lyric-line.active.nw { color: var(--accent); }
+
+/* v1.07 — Letras (modo Pulsar RM): la barra de sincronización y edición (Centrar, adelantar, retrasar, Editar) se despliega desde la cabecera */
+html:not([data-player-style="inmersive"]) #view-lyrics .lyrics-bar {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  padding-top: 0;
+  padding-bottom: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: max-height 0.4s var(--ease), opacity 0.25s ease, transform 0.35s var(--ease), padding 0.25s ease;
+}
+html.ly-tools:not([data-player-style="inmersive"]) #view-lyrics .lyrics-bar {
+  max-height: 140px;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  padding-top: 2px;
+  padding-bottom: 8px;
+}
+.lyrics-tools-btn.selected { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { html:not([data-player-style="inmersive"]) #view-lyrics .lyrics-bar { transition: none; } }
+
+/* v1.07 — Al cerrar el reproductor deslizando hacia abajo, la pantalla anterior aparece con un fundido (Pulsar RM; Inmersive ya tiene el suyo) */
+html.ps-swipe-back:not([data-player-style="inmersive"]) .view.active { animation: psSwipeBackIn 0.3s ease backwards; }
+@keyframes psSwipeBackIn { from { opacity: 0; transform: scale(0.985); } }
+@media (prefers-reduced-motion: reduce) { html.ps-swipe-back:not([data-player-style="inmersive"]) .view.active { animation: none; } }
+#view-player { overscroll-behavior-y: contain; }
+
+
+/* =========================================================
+   v1.07 — Foto del artista y Editar el álbum
+   ========================================================= */
+/* círculo con la foto junto al nombre del artista (reproductor Pulsar RM e Inmersive) */
+#player-artist.has-photo::before, #im-artist.has-photo::before {
+  content: "";
+  display: inline-block;
+  width: 1.35em;
+  height: 1.35em;
+  margin-right: 0.5em;
+  border-radius: 50%;
+  vertical-align: -0.32em;
+  background: var(--artist-photo) center / cover no-repeat, rgba(255, 255, 255, 0.12);
+}
+.field-pair { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 10px; }
+.field-pair .field { min-width: 0; }
+.artist-sheet-name { margin: -4px 0 10px; font-size: 15px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.artist-preview { display: grid; place-items: center; margin: 4px 0 12px; }
+.artist-photo-big { width: 132px; height: 132px; border-radius: 50%; background: var(--surface-2, rgba(255, 255, 255, 0.08)) center / cover no-repeat; box-shadow: 0 10px 26px -14px rgba(0, 0, 0, 0.6); }
+.artist-photo-big.empty { background-image: none !important; display: grid; place-items: center; }
+.artist-photo-big.empty::after { content: ""; width: 46px; height: 46px; opacity: 0.4; background: currentColor; -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'><circle cx='12' cy='8.5' r='3.5'/><path d='M5 19.5c.9-3.6 3.6-5.5 7-5.5s6.1 1.9 7 5.5'/></svg>") center / contain no-repeat; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'><circle cx='12' cy='8.5' r='3.5'/><path d='M5 19.5c.9-3.6 3.6-5.5 7-5.5s6.1 1.9 7 5.5'/></svg>") center / contain no-repeat; }
+.artist-photos { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 10px; scrollbar-width: none; }
+.artist-photos::-webkit-scrollbar { display: none; }
+.artist-thumb { flex: none; width: 56px; height: 56px; border-radius: 50%; border: 2px solid transparent; background: var(--surface-2, rgba(255, 255, 255, 0.08)) center / cover no-repeat; color: var(--muted); display: grid; place-items: center; padding: 0; -webkit-tap-highlight-color: transparent; transition: transform 0.2s ease, border-color 0.2s ease; }
+.artist-thumb .icon { width: 24px; height: 24px; }
+.artist-thumb.on { border-color: var(--accent); transform: scale(1.06); }
+.artist-actions { flex-direction: row !important; flex-wrap: wrap; }
+.artist-actions .chip-btn:disabled { opacity: 0.4; pointer-events: none; }
+.pick-list { display: flex; flex-direction: column; max-height: 46dvh; overflow-y: auto; overscroll-behavior: contain; margin: 4px -4px 8px; }
+.pick-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 6px; border: 0; border-bottom: 1px solid var(--border-soft); background: none; color: var(--text); text-align: left; font-size: 15px; -webkit-tap-highlight-color: transparent; }
+.pick-item:active { background: var(--surface-2, rgba(255, 255, 255, 0.06)); }
+.pick-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-item small { display: block; font-size: 12.5px; color: var(--muted); }
+.pick-item em { flex: none; font-style: normal; font-size: 12.5px; color: var(--muted); }
+.pick-empty { padding: 16px 4px; color: var(--muted); font-size: 14px; }
+#col-edit[hidden] { display: none; }
