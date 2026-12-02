@@ -377,7 +377,12 @@ const Visuals = {
     root.classList.toggle("vs-canvas", plan.canvas);
     const stage = document.getElementById("stage");
     if (stage) stage.dataset.vsCanvas = plan.canvas ? "on" : "off";
-    document.querySelectorAll("#big-cover, #im-cover").forEach((cover) => cover.classList.toggle("has-anim", false));
+    // v1.08: la marca has-anim solo se quita si esa portada ya no llevará contenido animado (antes se quitaba y se volvía a poner en cada
+    // actualización, y con la portada vertical eso hacía saltar el tamaño entre cuadrado y vertical)
+    [["big-cover", plan.targets.pCover], ["im-cover", plan.targets.iCover]].forEach(([id, t]) => {
+      const cover = document.getElementById(id);
+      if (cover && !(t.show && plan.entry && plan.entry.a)) cover.classList.remove("has-anim");
+    });
     if (plan.id !== null) this.trimUrls(plan.id);
     for (const name of Object.keys(plan.targets)) await this.mount(name, plan.targets[name], plan, token);
     if (token !== this.syncToken) return;
@@ -400,7 +405,7 @@ const Visuals = {
     if (!target.host || !target.show || !meta) { if (current) this.unmount(name); return; }
     const key = target.kind + ":" + plan.id + ":" + meta.t;
     if (current && current.key === key && current.layer.isConnected && target.host.contains(current.layer)) {
-      if (target.kind === "a") target.host.classList.add("has-anim");
+      if (target.kind === "a") { this.fitCover(target.host, meta); target.host.classList.add("has-anim"); }
       return;
     }
     const url = await this.urlOf(target.kind, plan.id);
@@ -412,7 +417,7 @@ const Visuals = {
     const media = this.makeMedia(meta, url);
     layer.appendChild(media);
     target.host.appendChild(layer);
-    if (target.kind === "a") target.host.classList.add("has-anim");
+    if (target.kind === "a") { this.fitCover(target.host, meta); target.host.classList.add("has-anim"); }
     this.mounted[name] = { key, layer, media };
     // aparece con un fundido cuando ya hay imagen (sin parpadeos ni cuadros vacíos)
     const show = () => layer.classList.add("on");
@@ -423,6 +428,15 @@ const Visuals = {
       setTimeout(() => { if (!layer.classList.contains("on") && this.mounted[name] && this.mounted[name].layer === layer) this.failMount(name, layer, key, target.kind); }, 9000);
     } else if (media.complete) show();
     else { media.addEventListener("load", show, { once: true }); media.addEventListener("error", () => this.failMount(name, layer, key, target.kind), { once: true }); }
+  },
+
+  // Proporción real del contenido (ancho / alto): el reproductor Inmersive la usa para no cuadrar, estirar ni recortar la portada animada.
+  // Sin datos fiables se usa 3:4 (la referencia de Apple Music). Solo se acotan los extremos absurdos.
+  fitCover(host, meta) {
+    const w = Number(meta && meta.w) || 0, h = Number(meta && meta.h) || 0;
+    const ratio = w > 0 && h > 0 ? Math.min(1.8, Math.max(0.4, w / h)) : 0.75;
+    const wrap = host.closest ? host.closest(".im-cover-wrap") : null;
+    if (wrap) wrap.style.setProperty("--ac-ar", ratio.toFixed(4));
   },
 
   failMount(name, layer, key, kind) {

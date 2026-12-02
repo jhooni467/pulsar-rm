@@ -568,7 +568,6 @@ html.im-edge .sheet { padding-bottom: calc(var(--im-nv, 0px) + 12px); }
 /* Animated Cover (estilo Apple Music): se revela con un fundido que «asienta» la imagen y flota muy despacio mientras suena */
 #im-cover .vs-layer { transform: scale(1.05); transition: opacity 0.8s ease, transform 1.3s var(--im-ease, ease); }
 #im-cover .vs-layer.on { transform: none; }
-html.is-playing #im-cover.has-anim { animation: imFloat 10s ease-in-out infinite; }
 @keyframes imFloat { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
 
 /* ---------- Pantallas secundarias, ventanas y opciones: entradas y salidas suaves ---------- */
@@ -774,32 +773,94 @@ html.im-ly .im-bg-blobs { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .im-chip.pop, .im-menu { animation: none; transition: none; } }
 
 /* =========================================================
-   INMERSIVE con Animated Cover — como la referencia (Apple Music)
-   La portada animada deja de ser una tarjeta: ocupa todo el ancho, sin borde ni marco, y sus bordes se funden con el fondo dinámico
-   (que toma los colores del propio video). Se ve «el objeto en su escena», no una imagen pegada sobre otra.
+   INMERSIVE con Animated Cover — Motion Artwork de Apple Music (v1.08)
+   · SIN BORDES: ni border, ni outline, ni box-shadow, ni resplandores, ni pseudo-elementos de contorno. Tampoco máscara en los lados ni arriba:
+     antes se difuminaban los cuatro lados de la portada (eso era el «borde» con manchas oscuras a ambos lados).
+   · FORMATO: la portada animada conserva la proporción real del video (--ac-ar = ancho / alto, la calcula visuals.js; 3:4 si no se conoce).
+     Ocupa todo el ancho disponible y sube hasta el borde superior de la pantalla. Se ajusta por contención: no se estira, no se comprime
+     y no se recorta (el recuadro tiene exactamente la proporción del contenido).
+   · DESENFOQUE AMBIENTAL INFERIOR: nace en la parte baja de la portada y se extiende hacia el título y los controles. Mezcla desenfoque
+     progresivo (cuatro capas de backdrop-filter con radios crecientes), degradado de opacidad del propio video y un tinte con los colores
+     de la paleta de la portada (--im-c1..c3), de modo que se funde con el fondo dinámico sin ninguna línea de separación.
+   Los controles y la información siguen exactamente donde estaban: solo la portada crece, por detrás de ellos.
    ========================================================= */
+.im-cover-fade { display: none; }
 .im-cover-wrap:has(#im-cover.has-anim) {
+  --ac-ar: 0.75;
+  --ac-bleed: clamp(40px, 12dvh, 120px);                    /* cuánto baja la portada por detrás del título y la barra (más en pantallas bajas, para que siga siendo grande) */
   margin-left: calc(-1 * var(--gutter, 22px));
   margin-right: calc(-1 * var(--gutter, 22px));
-  margin-top: -34px;                       /* sube bajo el gesto de cerrar: la imagen llena la parte alta */
-  margin-bottom: clamp(2px, 1dvh, 10px);
+  margin-top: calc(-34px - var(--pad-t, 6px));              /* hasta el borde superior de la pantalla (bajo el gesto de cerrar) */
+  margin-bottom: calc(-1 * var(--ac-bleed));
+  place-items: start center;
 }
 #im-cover.has-anim {
-  width: min(100cqw, 100cqh);
-  height: min(100cqw, 100cqh);
-  border-radius: 0;
+  grid-area: 1 / 1;                                         /* misma celda que la capa del desenfoque */
+  width: min(100cqw, calc(100cqh * var(--ac-ar, 0.75)));
+  height: auto;
+  aspect-ratio: var(--ac-ar, 0.75);
+  border-radius: 0;                                         /* sin esquinas, marcos ni contornos */
   background: transparent;
   box-shadow: none;
-  transform: scale(1);
-  /* bordes suaves: se desvanece arriba, abajo y a los lados hacia el fondo */
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 74%, transparent 100%), linear-gradient(to right, transparent 0, #000 7%, #000 93%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 74%, transparent 100%), linear-gradient(to right, transparent 0, #000 7%, #000 93%, transparent 100%);
-  mask-composite: intersect;
+  transform: none;
+  animation: none;
+  /* una sola transición vertical: el video se desvanece hacia abajo (degradado de opacidad). Sin máscara en los lados */
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 70%, rgba(0, 0, 0, 0.7) 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 70%, rgba(0, 0, 0, 0.7) 86%, transparent 100%);
 }
 #im-cover.has-anim::after { display: none; }
 #im-cover.has-anim .vs-layer, #im-cover.has-anim .vs-media { border-radius: 0; }
+#im-cover.has-anim .vs-media { object-fit: contain; }
 
+.im-cover-wrap:has(#im-cover.has-anim) .im-cover-fade {
+  display: block;
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: center;
+  width: min(100cqw, calc(100cqh * var(--ac-ar, 0.75)));
+  aspect-ratio: var(--ac-ar, 0.75);
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  /* el tinte: de transparente a los tonos predominantes y de vuelta a transparente en el borde inferior (el fondo continúa debajo) */
+  background: linear-gradient(to bottom,
+    transparent 44%,
+    color-mix(in srgb, var(--im-c1, #101a33) 34%, transparent) 64%,
+    color-mix(in srgb, var(--im-c1, #101a33) 52%, transparent) 80%,
+    color-mix(in srgb, var(--im-c1, #101a33) 30%, transparent) 92%,
+    transparent 100%);                                        /* termina en transparente: se funde con el fondo, sin línea al final de la portada */
+}
+.im-cover-fade i { position: absolute; left: 0; right: 0; bottom: 0; display: block; }
+/* desenfoque progresivo: cada capa empieza más abajo y desenfoca más; juntas dan una rampa continua de ~2 px a ~34 px */
+.im-cover-fade i:nth-child(1) {
+  top: 26%;
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 48%); mask-image: linear-gradient(to bottom, transparent 0, #000 48%);
+}
+.im-cover-fade i:nth-child(2) {
+  top: 42%;
+  -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 46%); mask-image: linear-gradient(to bottom, transparent 0, #000 46%);
+}
+.im-cover-fade i:nth-child(3) {
+  top: 56%;
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 46%); mask-image: linear-gradient(to bottom, transparent 0, #000 46%);
+}
+.im-cover-fade i:nth-child(4) {
+  top: 68%;
+  -webkit-backdrop-filter: blur(34px); backdrop-filter: blur(34px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 44%); mask-image: linear-gradient(to bottom, transparent 0, #000 44%);
+}
+/* efectos reducidos (Ajustes → Rendimiento): sin desenfoque de fondo, queda el degradado de color y opacidad */
+html[data-fx="off"] .im-cover-fade i { display: none; }
+
+/* la interfaz queda siempre por delante de la portada que baja por detrás */
+.im-player .im-top, .im-player .im-info, .im-player .im-progress, .im-player .im-controls, .im-player .im-volume, .im-player .im-bottom { position: relative; z-index: 2; }
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .im-cover-wrap:has(#im-cover.has-anim) { margin: 0; place-items: center; }
+}
 
 /* =========================================================
    v1.07 — AJUSTES DE LA LETRA (Inmersive): ventana de cristal propia
