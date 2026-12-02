@@ -106,16 +106,61 @@ public class MainActivity extends BridgeActivity {
             }
             // El teclado ya no redimensiona la ventana sola: llega como inset y se aplica abajo
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            ViewCompat.setOnApplyWindowInsetsListener(web, new OnApplyWindowInsetsListener() {
-                @Override
-                public WindowInsetsCompat onApplyWindowInsets(View v, WindowInsetsCompat insets) {
-                    applySafeAreas(v, insets);
-                    return WindowInsetsCompat.CONSUMED;
-                }
-            });
-            ViewCompat.requestApplyInsets(web);
+            installInsets(web);
         } catch (Exception ignored) {
             // si algo falla, la app sigue con el diseño anterior
+        }
+    }
+
+    /* v1.08 — Los insets se leen en la RAÍZ del contenido (android.R.id.content), antes de que el contenedor de Capacitor que rodea al WebView
+       pueda consumirlos o reservar espacio por su cuenta. Antes el listener estaba en el propio WebView: si un contenedor intermedio ya había
+       aplicado la barra de estado, el WebView seguía por debajo de ella aunque se pidiera la pantalla completa (la «franja»), y getBarInsets
+       devolvía 0. Ahora barTop/barBottom son siempre los reales y el WebView solo se mueve con los márgenes que decide esta clase.
+       Se vuelve a instalar al recuperar el foco, por si algo lo sustituyó. */
+    private void installInsets(final WebView web) {
+        final View content = findViewById(android.R.id.content);
+        if (content == null) return;
+        ViewCompat.setOnApplyWindowInsetsListener(content, new OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsetsCompat onApplyWindowInsets(View v, WindowInsetsCompat insets) {
+                applySafeAreas(web, insets);
+                return WindowInsetsCompat.CONSUMED;
+            }
+        });
+        // ningún contenedor entre la ventana y el WebView debe reservar espacio por su cuenta
+        try {
+            View p = web.getParent() instanceof View ? (View) web.getParent() : null;
+            while (p != null && p != content) {
+                ViewCompat.setFitsSystemWindows(p, false);
+                p = p.getParent() instanceof View ? (View) p.getParent() : null;
+            }
+        } catch (Exception ignored) { /* si algo falla, queda lo que ya había */ }
+        refreshInsets();
+    }
+
+    /** Pide a Android que reparta los insets de nuevo y los aplica ya con los actuales (sin esperar al reparto). Hilo de la interfaz. */
+    private void refreshInsets() {
+        try {
+            View content = findViewById(android.R.id.content);
+            if (content != null) ViewCompat.requestApplyInsets(content);
+            WindowInsetsCompat root = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
+            if (root != null) applySafeAreas(getBridge().getWebView(), root);
+        } catch (Exception ignored) { /* el reparto normal de Android lo hará */ }
+    }
+
+    /** Estado real de la pantalla completa (para el Diagnóstico): si el WebView de verdad ocupa toda la pantalla. */
+    String edgeStateJson() {
+        try {
+            WebView w = getBridge().getWebView();
+            int[] loc = new int[2];
+            w.getLocationOnScreen(loc);
+            ViewGroup.LayoutParams lp = w.getLayoutParams();
+            int marginTop = lp instanceof ViewGroup.MarginLayoutParams ? ((ViewGroup.MarginLayoutParams) lp).topMargin : -1;
+            return "{\"edge\":" + edgeToEdge + ",\"barTop\":" + barTop + ",\"barBottom\":" + barBottom
+                + ",\"webTop\":" + loc[1] + ",\"webHeight\":" + w.getHeight() + ",\"marginTop\":" + marginTop
+                + ",\"screenHeight\":" + getResources().getDisplayMetrics().heightPixels + ",\"sdk\":" + Build.VERSION.SDK_INT + "}";
+        } catch (Exception e) {
+            return "{}";
         }
     }
 
@@ -146,7 +191,7 @@ public class MainActivity extends BridgeActivity {
                         String status = p.getString("barStatus", "#080b16");
                         applyBars(status, p.getString("barNav", status), p.getBoolean("barDarkIcons", false));
                     }
-                    ViewCompat.requestApplyInsets(getBridge().getWebView());
+                    refreshInsets();
                 } catch (Exception ignored) { /* si algo falla, queda el diseño con barras normales */ }
             }
         });
@@ -154,6 +199,9 @@ public class MainActivity extends BridgeActivity {
 
     /** Altura REAL de las barras (px), aunque el WebView las ocupe: la web la usa para no dejar el contenido bajo ellas. */
     String barInsetsJson() {
+        if (barTop == 0 && barBottom == 0) {   // aún no se han repartido: se piden (hilo de la interfaz) y la próxima consulta ya los trae
+            runOnUiThread(new Runnable() { @Override public void run() { refreshInsets(); } });
+        }
         return "{\"top\":" + barTop + ",\"bottom\":" + barBottom + "}";
     }
 
@@ -401,7 +449,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) applyStatusHidden(prefs().getBoolean("statusHidden", false));
+        if (hasFocus) {
+            applyStatusHidden(prefs().getBoolean("statusHidden", false));
+            try { installInsets(getBridge().getWebView()); } catch (Exception ignored) { /* sin WebView todavía */ }
+        }
     }
 
     private void applyBars(String statusHex, String navHex, boolean darkIcons) {

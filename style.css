@@ -802,7 +802,7 @@ button {
 
 .mini-player {
   position: fixed;
-  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(72px + var(--sab));
   left: 50%;
   transform: translateX(-50%);
   width: calc(100% - 24px);
@@ -1077,7 +1077,7 @@ button {
   border-top: 1px solid var(--border-soft);
   display: flex;
   justify-content: space-around;
-  padding: 8px 5px calc(10px + env(safe-area-inset-bottom, 0px));
+  padding: 8px 5px calc(10px + var(--sab));
   z-index: 20;
 }
 
@@ -1113,7 +1113,7 @@ button {
 .toast {
   position: fixed;
   left: 50%;
-  top: calc(16px + env(safe-area-inset-top, 0px));
+  top: calc(16px + var(--sat));
   transform: translateX(-50%);
   max-width: calc(100% - 32px);
   background: var(--toast-bg);
@@ -1324,7 +1324,7 @@ button:active {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: calc(16px + env(safe-area-inset-top, 0px)) 12px 12px;
+  padding: calc(16px + var(--sat)) 12px 12px;
 }
 
 .sheet-backdrop {
@@ -1458,7 +1458,7 @@ body.no-scroll {
 /* Con la hoja de edición abierta, el aviso va abajo para no tapar el título */
 body.no-scroll .toast {
   top: auto;
-  bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(40px + var(--sab));
 }
 
 
@@ -3070,9 +3070,9 @@ body {
   max-width: var(--content-w);
   margin: 0 auto;
   padding:
-    calc(env(safe-area-inset-top, 0px) + clamp(8px, 1.6dvh, 14px))   /* v1.05: menos aire arriba (antes 14–24 px) */
+    calc(var(--sat) + clamp(8px, 1.6dvh, 14px))   /* v1.05: menos aire arriba (antes 14–24 px) */
     calc(var(--gutter) + env(safe-area-inset-right, 0px))
-    calc(var(--nav-h) + var(--mini-h) + env(safe-area-inset-bottom, 0px) + 24px)
+    calc(var(--nav-h) + var(--mini-h) + var(--sab) + 24px)
     calc(var(--gutter) + env(safe-area-inset-left, 0px));
 }
 
@@ -3121,7 +3121,7 @@ body {
   padding-left: calc(12px + env(safe-area-inset-left, 0px));
   padding-right: calc(12px + env(safe-area-inset-right, 0px));
 }
-.toast { top: calc(12px + env(safe-area-inset-top, 0px)); }
+.toast { top: calc(12px + var(--sat)); }
 
 /* Diálogo de confirmación propio (reemplaza al confirm() del navegador) */
 .confirm {
@@ -3130,8 +3130,8 @@ body {
   z-index: 60;
   display: grid;
   place-items: center;
-  padding: calc(20px + env(safe-area-inset-top, 0px)) calc(var(--gutter) + env(safe-area-inset-right, 0px))
-           calc(20px + env(safe-area-inset-bottom, 0px)) calc(var(--gutter) + env(safe-area-inset-left, 0px));
+  padding: calc(20px + var(--sat)) calc(var(--gutter) + env(safe-area-inset-right, 0px))
+           calc(20px + var(--sab)) calc(var(--gutter) + env(safe-area-inset-left, 0px));
 }
 .confirm-backdrop {
   position: absolute;
@@ -3194,8 +3194,8 @@ html.immersive .bottom-nav {
 }
 
 html.immersive #app {
-  --pad-t: calc(env(safe-area-inset-top, 0px) + 6px);
-  --pad-b: calc(env(safe-area-inset-bottom, 0px) + clamp(14px, 3dvh, 28px));
+  --pad-t: calc(var(--sat) + 6px);
+  --pad-b: calc(var(--sab) + clamp(14px, 3dvh, 28px));
   padding-top: var(--pad-t);
   padding-bottom: var(--pad-b);
 }
@@ -3471,8 +3471,8 @@ html.immersive .player-tabs {
 :root {
   --radius: 16px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --sub-pad-t: calc(env(safe-area-inset-top, 0px) + 6px);
-  --sub-pad-b: calc(env(safe-area-inset-bottom, 0px) + clamp(12px, 2.4dvh, 24px));
+  --sub-pad-t: calc(var(--sat) + 6px);
+  --sub-pad-b: calc(var(--sab) + clamp(12px, 2.4dvh, 24px));
 }
 
 /* ---------- Piezas comunes ---------- */
@@ -3879,7 +3879,7 @@ html[data-fx="off"] .info-cover { box-shadow: none; }
   display: flex;
   gap: 8px;
   margin: 4px calc(var(--gutter) * -1) 0;   /* v1.05: antes 14px */
-  padding: calc(env(safe-area-inset-top, 0px) + 6px) var(--gutter) 8px;
+  padding: calc(var(--sat) + 6px) var(--gutter) 8px;
   overflow-x: auto;
   scrollbar-width: none;
   background: linear-gradient(to bottom, var(--bg) 82%, transparent);
@@ -4285,8 +4285,8 @@ html.is-playing #stage .big-cover {
   z-index: 62;
   display: grid;
   place-items: center;
-  padding: calc(20px + env(safe-area-inset-top, 0px)) calc(var(--gutter) + env(safe-area-inset-right, 0px))
-           calc(20px + env(safe-area-inset-bottom, 0px)) calc(var(--gutter) + env(safe-area-inset-left, 0px));
+  padding: calc(20px + var(--sat)) calc(var(--gutter) + env(safe-area-inset-right, 0px))
+           calc(20px + var(--sab)) calc(var(--gutter) + env(safe-area-inset-left, 0px));
 }
 .upd-backdrop {
   position: absolute;
@@ -4455,3 +4455,13 @@ html.ps-swipe-back:not([data-player-style="inmersive"]) .view.active { animation
 .pick-item em { flex: none; font-style: normal; font-size: 12.5px; color: var(--muted); }
 .pick-empty { padding: 16px 4px; color: var(--muted); font-size: 14px; }
 #col-edit[hidden] { display: none; }
+
+
+/* =========================================================
+   v1.08 — Zonas seguras arriba y abajo en un solo sitio
+   --sat / --sab sustituyen a env(safe-area-inset-top/bottom) en todo el CSS. En el navegador valen lo de siempre (muesca, barra gestual);
+   en el APK, con la pantalla completa activa (html.im-edge, ver immersive.js → syncEdge), valen la altura REAL de la barra de estado y de
+   la de navegación, porque el WebView ocupa toda la pantalla y ya no hay franja: el contenido las respeta con su propio padding.
+   ========================================================= */
+:root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+html.im-edge { --sat: var(--im-st, 0px); --sab: var(--im-nv, 0px); }

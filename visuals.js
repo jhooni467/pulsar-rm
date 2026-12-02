@@ -419,6 +419,19 @@ const Visuals = {
     target.host.appendChild(layer);
     if (target.kind === "a") { this.fitCover(target.host, meta); target.host.classList.add("has-anim"); }
     this.mounted[name] = { key, layer, media };
+    // v1.08: la proporción se corrige con el tamaño REAL del archivo en cuanto se conoce (los datos guardados pueden faltar o ser de una
+    // versión anterior). Queda anotada en Ajustes → Diagnóstico para poder comprobar qué medidas tiene cada portada animada.
+    if (target.kind === "a") {
+      const real = () => {
+        const w = media.videoWidth || media.naturalWidth || 0, h = media.videoHeight || media.naturalHeight || 0;
+        if (!(w > 0 && h > 0)) return;
+        this.fitCover(target.host, { w, h });
+        if (typeof Diagnostics !== "undefined") Diagnostics.log("animated cover", w + "×" + h + " (" + (w / h).toFixed(3) + ") · guardado " + (meta.w || 0) + "×" + (meta.h || 0));
+      };
+      if (media.tagName === "VIDEO") media.addEventListener("loadedmetadata", real, { once: true });
+      else if (media.complete) real();
+      else media.addEventListener("load", real, { once: true });
+    }
     // aparece con un fundido cuando ya hay imagen (sin parpadeos ni cuadros vacíos)
     const show = () => layer.classList.add("on");
     if (media.tagName === "VIDEO") {

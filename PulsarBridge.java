@@ -186,6 +186,8 @@ final class PulsarBridge {
     @JavascriptInterface public void setEdgeToEdge(boolean on, boolean darkIcons) { activity.setEdgeToEdge(on, darkIcons); }
     /** v1.06 — {"top":px,"bottom":px} con la altura real de las barras del sistema (para reservarles espacio). */
     @JavascriptInterface public String getBarInsets() { return activity.barInsetsJson(); }
+    /** v1.08 — Estado real de la pantalla completa: {edge, barTop, barBottom, webTop, webHeight, marginTop, screenHeight, sdk} (Diagnóstico). */
+    @JavascriptInterface public String getEdgeState() { return activity.edgeStateJson(); }
     @JavascriptInterface public void setBars(final String statusHex, final String navHex, final boolean darkIcons) { activity.setBars(statusHex, navHex, darkIcons); }
     @JavascriptInterface public void setStatusBarHidden(final boolean hidden) { activity.setStatusHidden(hidden); }
     /** v1.05: áreas seguras aplicadas al WebView, en píxeles: {top,bottom,left,right} (se muestran en Diagnóstico). */

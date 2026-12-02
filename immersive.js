@@ -127,6 +127,8 @@ const PlayerStyle = {
       else if (this.active && LyricsScreen.optionsOpen()) LyricsScreen.toggleOptions(false);
     });
     this.bindOptionsDrag();
+    // v1.08: si cambia el tema o el modo claro/oscuro, los iconos de la barra de estado se ajustan (pantalla completa)
+    new MutationObserver(() => { if (this.ready) this.syncEdge(Router.current); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode", "data-theme"] });
 
     // Tarjeta de Ajustes: elegir estilo
     document.addEventListener("click", (event) => {
@@ -180,57 +182,75 @@ const PlayerStyle = {
     this.syncEdge(name);
   },
 
-  /* ---------- Pantalla completa (sin franja arriba) ----------
-     En las pantallas inmersivas del estilo Inmersive el WebView ocupa TODA la pantalla y las barras de Android son
-     transparentes; la app reserva el espacio de las barras con padding (--im-st arriba, --im-nv abajo, en px CSS).
-     En el resto de pantallas se vuelve a lo de siempre. En el navegador (sin Android) no hace nada. */
+  /* ---------- Pantalla completa en TODAS las pantallas (v1.08) ----------
+     La «franja» de arriba es la zona de la barra de estado: Android colocaba el WebView DENTRO de las áreas seguras y esa zona se veía con
+     el color de la ventana (plano, sin nada de la pantalla). Antes la pantalla completa solo se pedía en el reproductor y las letras del
+     estilo Inmersive; ahora se pide siempre (Pulsar RM e Inmersive, todas las secciones): el WebView ocupa toda la pantalla, las barras de
+     Android son transparentes y la app reserva ella misma el espacio con padding (--im-st arriba, --im-nv abajo, en px CSS; style.css los
+     usa a través de --sat/--sab). Si Android no la concede se detecta (ver verifyEdge) y se vuelve al modo anterior con las barras del
+     color de la pantalla. En el navegador (sin Android) no hace nada. */
   syncEdge(name) {
     const root = document.documentElement;
     const native = Native.has("setEdgeToEdge") && Native.has("getBarInsets");
-    const want = native && this.active && Router.immersive(name);
-    if (want) {
-      const insets = Native.json("getBarInsets") || {};
-      const ratio = window.devicePixelRatio || 1;
-      root.style.setProperty("--im-st", Math.round((Number(insets.top) || 0) / ratio) + "px");
-      root.style.setProperty("--im-nv", Math.round((Number(insets.bottom) || 0) / ratio) + "px");
-    }
-    root.classList.toggle("im-edge", Boolean(want));
     if (!native) return;
-    // iconos oscuros solo en pantallas claras que no tienen el fondo oscuro del reproductor
-    const lightScreen = (name !== "player" && name !== "lyrics") && root.dataset.mode === "light";
-    Native.call("setEdgeToEdge", Boolean(want), Boolean(want && lightScreen));
-    clearTimeout(this.edgeCheckTimer);
-    if (want) this.edgeCheckTimer = setTimeout(() => this.verifyEdge(name), 900);
-    else if (this.edgeFallback) {   // se sale de las pantallas inmersivas: las barras vuelven al color del tema
-      this.edgeFallback = false;
-      if (typeof NativeBars !== "undefined") NativeBars.syncSoon();
+    if (this.edgeFailed) {            // modo clásico: reproductor y letras Inmersive con barras del color del fondo; el resto, color del tema
+      if (this.active && (name === "player" || name === "lyrics")) this.edgeFallbackBars(name);
+      else if (typeof NativeBars !== "undefined") NativeBars.syncSoon();
+      return;
     }
+    this.readInsets();
+    root.classList.add("im-edge");
+    // iconos de la barra de estado: oscuros solo sobre fondos claros (el reproductor y las letras Inmersive siempre son oscuros)
+    const darkSurface = this.active && (name === "player" || name === "lyrics");
+    const lightScreen = !darkSurface && root.dataset.mode === "light";
+    Native.call("setEdgeToEdge", true, Boolean(lightScreen));
+    // los insets reales pueden llegar un instante después de pedir la pantalla completa: se vuelven a leer
+    [120, 450].forEach((ms) => setTimeout(() => this.readInsets(), ms));
+    clearTimeout(this.edgeCheckTimer);
+    this.edgeCheckTimer = setTimeout(() => this.verifyEdge(name), 900);
   },
 
-  /* v1.07 — ¿De verdad el WebView ocupa toda la pantalla? (origen de la franja)
-     La franja superior es la zona de la barra de estado: MainActivity coloca el WebView DENTRO de las áreas seguras y esa zona se ve con el
-     color de la ventana (--bg del tema teñido por la portada: un color plano oscuro, sin nada del fondo difuminado). Con la pantalla completa
-     (setEdgeToEdge) el WebView la cubre y la franja desaparece. Si Android no la concede (versión del APK, ROM del fabricante, WebView),
-     aquí se detecta —la altura visible de la página sigue siendo menor que la de la pantalla— y se avisa en el Diagnóstico; mientras tanto las barras
-     se pintan con el color del fondo difuminado (la paleta de la portada) para que no contrasten con él. Esto último es un paliativo:
-     la franja SOLO desaparece del todo si la pantalla completa está activa. */
+  // Altura real de las barras (px CSS) → variables que usa style.css
+  readInsets() {
+    if (!Native.has("getBarInsets")) return;
+    const insets = Native.json("getBarInsets") || {};
+    const ratio = window.devicePixelRatio || 1;
+    const root = document.documentElement;
+    const top = Math.round((Number(insets.top) || 0) / ratio), bottom = Math.round((Number(insets.bottom) || 0) / ratio);
+    if (root.style.getPropertyValue("--im-st") !== top + "px") root.style.setProperty("--im-st", top + "px");
+    if (root.style.getPropertyValue("--im-nv") !== bottom + "px") root.style.setProperty("--im-nv", bottom + "px");
+  },
+
+  /* ¿De verdad el WebView ocupa toda la pantalla? Se pregunta a Android (getEdgeState: posición real del WebView) y, en un APK que aún no lo
+     tenga, se compara la altura visible de la página con la de la pantalla. El resultado queda en Ajustes → Diagnóstico.
+     Si NO la concede, se desactiva la reserva de espacio (para no dejar un hueco doble) y se pintan las barras con el color de lo que hay detrás.
+     Eso es un paliativo: la franja solo desaparece del todo con la pantalla completa activa. */
   verifyEdge(name) {
     try {
-      if (!this.active || Router.current !== name || !Router.immersive(name) || !Native.has("getBarInsets")) return;
-      const insets = Native.json("getBarInsets") || {};
+      if (!Native.has("getBarInsets")) return;
       const ratio = window.devicePixelRatio || 1;
-      const barTop = (Number(insets.top) || 0) / ratio;
-      if (barTop < 4) return;                                   // sin barra superior que cubrir
-      const missing = (window.screen && window.screen.height ? window.screen.height : window.innerHeight) - window.innerHeight;
-      const engaged = missing <= barTop * 0.5 + 2;              // con pantalla completa casi no falta altura; sin ella falta la barra de estado
+      let state = Native.has("getEdgeState") ? Native.json("getEdgeState") : null;
+      const barTop = state && state.barTop ? state.barTop / ratio : (Number((Native.json("getBarInsets") || {}).top) || 0) / ratio;
+      let engaged;
+      if (state && typeof state.webTop === "number") engaged = state.webTop <= 2 && (state.marginTop <= 0 || state.marginTop === undefined);
+      else { const missing = (window.screen && window.screen.height ? window.screen.height : window.innerHeight) - window.innerHeight; engaged = barTop < 4 || missing <= barTop * 0.5 + 2; }
+      Diagnostics.log("pantalla completa", (engaged ? "Activa. " : "NO activa. ") + (state ? JSON.stringify(state) : "sin getEdgeState (APK antiguo)") + " · página " + window.innerWidth + "×" + window.innerHeight + " css, ratio " + ratio + ", ruta " + name);
       this.edgeEngaged = engaged;
       if (engaged) return;
-      Diagnostics.log("pantalla completa", "No activa: faltan " + Math.round(missing) + " px de altura (barra superior " + Math.round(barTop) + " px). Se pintan las barras con el color del fondo.");
-      const pal = (this.bgLast && this.bgLast.palette) || this.themePalette();
-      const hex = (css) => cssToHex(css) || "";
-      const top = hex(pal.c1), bottom = hex(pal.c3 || pal.c1);
-      if (top && Native.has("setBars")) { this.edgeFallback = true; Native.call("setBars", top, bottom || top, false); }
-    } catch (error) { console.warn("Inmersive: no se pudo comprobar la pantalla completa", error); }
+      this.edgeFailed = true;                                   // Android no la concede: modo clásico (WebView dentro de las áreas seguras)
+      document.documentElement.classList.remove("im-edge");
+      Native.call("setEdgeToEdge", false, false);
+      if (typeof NativeBars !== "undefined") NativeBars.syncSoon();
+      this.edgeFallbackBars(name);
+    } catch (error) { console.warn("Pantalla completa: no se pudo comprobar", error); }
+  },
+
+  // Modo clásico en las pantallas con el fondo difuminado de la portada: las barras toman un color cercano a ese fondo (si no, contrastan)
+  edgeFallbackBars(name) {
+    if (!this.active || !(name === "player" || name === "lyrics") || !Native.has("setBars")) return;
+    const pal = (this.bgLast && this.bgLast.palette) || this.themePalette();
+    const top = cssToHex(pal.c1) || "", bottom = cssToHex(pal.c3 || pal.c1) || "";
+    if (top) { this.edgeFallback = true; setTimeout(() => Native.call("setBars", top, bottom || top, false), 60); }
   },
 
   /* ---------- Canvas (estilo Inmersive) ----------
