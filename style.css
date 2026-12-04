@@ -4465,3 +4465,74 @@ html.ps-swipe-back:not([data-player-style="inmersive"]) .view.active { animation
    ========================================================= */
 :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
 html.im-edge { --sat: var(--im-st, 0px); --sab: var(--im-nv, 0px); }
+
+/* =========================================================
+   v1.09 — Ajustes por categorías (SettingsPages, features.js)
+   La raíz lista categorías (icono + título + descripción breve); cada una abre su pantalla. Las tarjetas son las de siempre:
+   solo se muestra la que lleva data-sp = pantalla actual (clase .sp-on).
+   ========================================================= */
+#view-settings .set-group { display: contents; }
+#view-settings .set-group[hidden] { display: none; }
+#view-settings .group-head { display: none; }                           /* el título lo pone la cabecera de la pantalla */
+#view-settings [data-sp]:not(.sp-on) { display: none !important; }
+#settings-nav[hidden] { display: none !important; }
+#view-settings .set-group > .card:first-of-type, #view-settings .set-group > .card { margin-top: 14px; }
+
+.sp-head { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+.sp-head .sp-titles { min-width: 0; flex: 1; }
+.sp-head h2 { font-size: 24px; line-height: 1.15; letter-spacing: -0.2px; }
+.sp-head p { margin-top: 3px; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.sp-back {
+  flex: none; width: 40px; height: 40px; margin-left: -8px; padding: 9px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: transparent; color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.2s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.sp-back[hidden] { display: none; }
+.sp-back:active { background: var(--surface); transform: scale(0.9); }
+.sp-back .icon { width: 100%; height: 100%; display: block; }
+
+.sp-list { margin-top: 16px; }
+.sp-list[hidden] { display: none; }
+.sp-group { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; }
+.sp-group + .sp-group { margin-top: 16px; }
+.sp-row {
+  display: flex; align-items: center; gap: 14px;
+  width: 100%; min-height: 66px; padding: 12px 14px 12px 14px;
+  border: 0; background: transparent; color: var(--text); text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.18s ease;
+}
+.sp-row + .sp-row { border-top: 1px solid var(--border-soft); }
+.sp-row:active { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.sp-ico {
+  flex: none; display: grid; place-items: center;
+  width: 40px; height: 40px; border-radius: 13px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.sp-ico .icon { width: 22px; height: 22px; display: block; }
+.sp-txt { flex: 1; min-width: 0; }
+.sp-txt b { display: block; font-size: 15.5px; font-weight: 600; line-height: 1.25; }
+.sp-txt small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.sp-chev { flex: none; width: 18px; height: 18px; color: var(--muted); opacity: 0.7; }
+.sp-chev .icon { width: 100%; height: 100%; display: block; }
+
+/* las tarjetas conservan su animación de entrada de siempre solo cuando no se está cambiando de nivel (así no se repite ni parpadea) */
+#view-settings [data-sp].sp-on { animation: none; }
+/* transiciones entre niveles: entra desde la derecha al avanzar y desde la izquierda al volver */
+#view-settings.sp-anim-fwd #sp-list, #view-settings.sp-anim-fwd [data-sp].sp-on { animation: spInFwd 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+#view-settings.sp-anim-back #sp-list, #view-settings.sp-anim-back [data-sp].sp-on { animation: spInBack 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+#view-settings.sp-anim-fwd .sp-head, #view-settings.sp-anim-back .sp-head { animation: spHead 0.25s ease backwards; }
+@keyframes spInFwd { from { opacity: 0; transform: translateX(26px); } }
+@keyframes spInBack { from { opacity: 0; transform: translateX(-26px); } }
+@keyframes spHead { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #view-settings.sp-anim-fwd #sp-list, #view-settings.sp-anim-fwd [data-sp].sp-on, #view-settings.sp-anim-back #sp-list, #view-settings.sp-anim-back [data-sp].sp-on,
+  #view-settings.sp-anim-fwd .sp-head, #view-settings.sp-anim-back .sp-head { animation: none; }
+}
+@media (max-width: 360px) {
+  .sp-txt small { font-size: 12px; }
+  .sp-row { gap: 12px; padding-inline: 12px; }
+}

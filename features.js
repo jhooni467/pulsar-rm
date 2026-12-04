@@ -2558,69 +2558,203 @@ const Performance = {
 };
 
 /* =========================================================
+   AJUSTES POR CATEGORÍAS (v1.09)
+   Antes: una página larga con una barra de pastillas. Ahora la navegación es como la de los ajustes de iOS y Android: la pantalla principal
+   lista categorías con icono y una descripción breve; cada categoría abre su propia pantalla (y, si tiene varias, una lista de subpantallas).
+   Atrás (el botón ‹ o el de Android) sube un nivel.
+   Las TARJETAS con sus controles son exactamente las de siempre (index.html): ninguna se movió, se duplicó ni se eliminó. Cada una lleva
+   data-sp con el nombre de su pantalla y aquí solo se muestra la que toca. Los ajustes siguen funcionando igual (data-seg, data-toggle…).
+   Algo que se propuso y NO se ha creado porque no existe en la app: «Notificaciones» y «Organización» (no hay ajustes reales de eso).
+   Se añadieron las pantallas que sí existen y no estaban en la propuesta: Rendimiento y pantalla, Temporizador, Reproducción (general).
+   ========================================================= */
+const SettingsPages = {
+  /* Árbol de navegación. «page»: pantalla con tarjetas (data-sp). «subs»: lista de subpantallas. */
+  tree: [
+    { id: "personalizacion", title: "Personalización", desc: "Estilo del reproductor, letras, temas y colores", icon: "palette", group: 1, subs: [
+      { id: "p-style", title: "Estilo del reproductor", desc: "Pulsar RM o Inmersive", icon: "player" },
+      { id: "p-lyrics", title: "Letras", desc: "Animación, fuente, estilo y visualización", icon: "lyrics" },
+      { id: "p-themes", title: "Temas", desc: "El color de la app", icon: "swatch" },
+      { id: "p-dynamic", title: "Colores dinámicos", desc: "Colores tomados de la portada que suena", icon: "drop" },
+      { id: "p-appearance", title: "Apariencia", desc: "Modo Light, Dark o Amoled", icon: "contrast" }
+    ] },
+    { id: "reproduccion", title: "Reproducción", desc: "Audio, ecualizador, transiciones y segundo plano", icon: "play", group: 1, subs: [
+      { id: "p-play", title: "General", desc: "Aleatorio, repetición y botón Anterior", icon: "play" },
+      { id: "p-audio", title: "Configuración de audio", desc: "Limitador de picos y audio mono", icon: "wave" },
+      { id: "p-eq", title: "Ecualizador", desc: "10 bandas con modos predefinidos", icon: "sliders" },
+      { id: "p-mix", title: "Transiciones", desc: "Reproducción continua y crossfade", icon: "blend" },
+      { id: "p-timer", title: "Temporizador", desc: "Detén la música después de un tiempo", icon: "timer" },
+      { id: "p-bg", title: "Reproducción en segundo plano", desc: "Pantalla apagada, interrupciones y auriculares", icon: "moon" }
+    ] },
+    { id: "biblioteca", title: "Biblioteca", desc: "Carpetas, actualización y metadatos", icon: "library", group: 1, subs: [
+      { id: "p-scan", title: "Escaneo musical", desc: "Carpetas autorizadas y actualización", icon: "scan" },
+      { id: "p-meta", title: "Metadatos", desc: "Artistas, álbumes e información musical", icon: "tag" }
+    ] },
+    { id: "almacenamiento", title: "Almacenamiento", desc: "Espacio, importación y borrado de la biblioteca", icon: "drive", group: 1, page: "p-storage" },
+    { id: "rendimiento", title: "Rendimiento y pantalla", desc: "Tasa de refresco, efectos visuales y barra de estado", icon: "gauge", group: 1, page: "p-perf" },
+    { id: "nova", title: "Nova ✨", desc: "Ajustes de Nova Intelligence", icon: "spark", group: 2, page: "p-nova", dynamic: true },
+    { id: "acerca", title: "Acerca de Pulsar RM", desc: "Versión, actualizaciones y diagnóstico", icon: "info", group: 2, page: "p-about" }
+  ],
+
+  /* Antiguos nombres de grupo (SettingsNav.jump, enlaces desde Letras y Ecualizador) → pantalla de destino */
+  legacy: {
+    appearance: ["personalizacion"], lyrics: ["personalizacion", "p-lyrics"], playback: ["reproduccion"], audio: ["reproduccion", "p-audio"],
+    library: ["biblioteca"], performance: ["rendimiento"], nova: ["nova"], about: ["acerca"]
+  },
+
+  path: [],            // [] raíz · [categoría] · [categoría, subpantalla]
+  keep: false,         // la próxima vez que se abra Ajustes se conserva la pantalla en la que se estaba
+  returnKeep: false,   // se salió a una pantalla hija (Ecualizador): al volver se conserva
+  prev: "",
+  timer: 0,
+
+  ICONS: {
+    palette: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.9-.9 1.5-2-.4-1.1.3-2 1.5-2H17a3.5 3.5 0 0 0 3.5-3.5C20.5 7 16.8 3.5 12 3.5z"/><circle cx="7.8" cy="11.2" r=".9"/><circle cx="10.4" cy="7.6" r=".9"/><circle cx="15" cy="7.8" r=".9"/>',
+    player: '<rect x="6.5" y="3.5" width="11" height="17" rx="2.6"/><path d="M9.5 17h5"/><circle cx="12" cy="9.5" r="2.6"/>',
+    lyrics: '<path d="M5 6.5h14M5 11h10M5 15.5h14M5 20h8"/>',
+    swatch: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 13.5v6M13.5 16.5h6"/>',
+    drop: '<path d="M12 3.8c3.6 4 5.6 6.8 5.6 9.7a5.6 5.6 0 0 1-11.2 0c0-2.9 2-5.7 5.6-9.7z"/>',
+    contrast: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/>',
+    play: '<circle cx="12" cy="12" r="8.5"/><path d="M10.2 8.6l5.2 3.4-5.2 3.4z" fill="currentColor" stroke="none"/>',
+    wave: '<path d="M4 12h1.6M8 8v8M12 5v14M16 8.5v7M20 11v2"/>',
+    sliders: '<path d="M5 6v12M12 6v12M19 6v12"/><circle cx="5" cy="14" r="1.9" fill="currentColor"/><circle cx="12" cy="9" r="1.9" fill="currentColor"/><circle cx="19" cy="15" r="1.9" fill="currentColor"/>',
+    blend: '<circle cx="9.2" cy="12" r="5.2"/><circle cx="14.8" cy="12" r="5.2"/>',
+    timer: '<circle cx="12" cy="13.2" r="7"/><path d="M12 9.5v4l2.6 1.6M9.5 3.8h5"/>',
+    moon: '<path d="M19.5 14.2A7.8 7.8 0 0 1 9.8 4.5a7.8 7.8 0 1 0 9.7 9.7z"/>',
+    library: '<path d="M9 17.5V6.5l9-2v11"/><circle cx="6.8" cy="17.5" r="2.2"/><circle cx="15.8" cy="15.5" r="2.2"/>',
+    scan: '<path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M4 12h16"/>',
+    tag: '<path d="M4 12.2V5.5A1.5 1.5 0 0 1 5.5 4h6.7a1.5 1.5 0 0 1 1.1.4l6.3 6.3a1.5 1.5 0 0 1 0 2.1l-6.7 6.7a1.5 1.5 0 0 1-2.1 0l-6.3-6.3a1.5 1.5 0 0 1-.5-1z"/><circle cx="8.6" cy="8.6" r="1.2"/>',
+    drive: '<rect x="4" y="7" width="16" height="10" rx="3"/><path d="M7.5 12h.01M11 12h5.5"/>',
+    gauge: '<path d="M4.6 16.5a8.2 8.2 0 1 1 14.8 0"/><path d="M12 13l3.6-4.2"/><circle cx="12" cy="13.4" r="1.2" fill="currentColor"/>',
+    spark: '<path d="M12 3.5l1.9 5.2 5.2 1.9-5.2 1.9L12 17.7l-1.9-5.2-5.2-1.9 5.2-1.9z"/><path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2M12 7.8h.01"/>',
+    chev: '<path d="M9.5 5.5L16 12l-6.5 6.5"/>'
+  },
+
+  $: (id) => document.getElementById(id),
+  svg(name) { return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + this.ICONS[name] + "</g></svg>"; },
+
+  init() {
+    const list = this.$("sp-list");
+    if (!list) return;
+    list.addEventListener("click", (event) => {
+      const row = event.target.closest("[data-sp-go]");
+      if (row) this.open(row.dataset.spGo);
+    });
+    // Nova dibuja su sección cuando está lista: la categoría aparece entonces
+    const nova = this.$("set-nova");
+    if (nova && typeof MutationObserver === "function") new MutationObserver(() => this.render(false)).observe(nova, { attributes: true, attributeFilter: ["hidden"] });
+    this.render(false);
+  },
+
+  cat(id) { return this.tree.find((c) => c.id === id) || null; },
+  novaReady() { const n = this.$("set-nova"); return Boolean(n) && !n.hidden && n.childElementCount > 0; },
+  canGoUp() { return this.path.length > 0; },
+
+  /* ---------- Navegación ---------- */
+
+  open(id) {
+    const cat = this.path.length === 0 ? this.cat(id) : this.cat(this.path[0]);
+    if (this.path.length === 0) { if (cat) { this.path = [cat.id]; this.render(true, "fwd"); } return; }
+    if (cat && cat.subs && cat.subs.some((s) => s.id === id)) { this.path = [cat.id, id]; this.render(true, "fwd"); }
+  },
+
+  // Sube un nivel. Devuelve true si había adónde subir (así Atrás de Android sabe si lo gestionó Ajustes).
+  up() {
+    if (!this.path.length) return false;
+    this.path.pop();
+    this.render(true, "back");
+    return true;
+  },
+
+  // Va directamente a una pantalla (enlaces desde otras partes de la app; usa los nombres antiguos de grupo)
+  openGroup(group) {
+    const target = this.legacy[group];
+    if (!target) return;
+    this.path = target.slice();
+    this.keep = true;
+    if (Router.current !== "settings") Router.go("settings"); else this.render(true, "fwd");
+  },
+
+  onRoute(name) {
+    if (name === "settings") {
+      if (!(this.keep || this.returnKeep)) this.path = [];
+      this.keep = false;
+      this.returnKeep = false;
+      this.render(false);
+    } else if (name === "eq" && this.prev === "settings") this.returnKeep = true;     // el Ecualizador es hijo de Ajustes: al volver se está donde se estaba
+    else this.returnKeep = false;
+    this.prev = name;
+  },
+
+  /* ---------- Dibujo ---------- */
+
+  pageId() {
+    if (this.path.length === 0) return "";
+    const cat = this.cat(this.path[0]);
+    if (!cat) return "";
+    if (this.path.length === 2) return this.path[1];
+    return cat.page || "";
+  },
+
+  rows(items) {
+    const e = UI.escapeHTML;
+    return items.map((it) => `<button type="button" class="sp-row" role="listitem" data-sp-go="${it.id}"><span class="sp-ico">${this.svg(it.icon)}</span><span class="sp-txt"><b>${e(it.title)}</b><small>${e(it.desc)}</small></span><span class="sp-chev">${this.svg("chev")}</span></button>`).join("");
+  },
+
+  render(animate, dir) {
+    const view = this.$("view-settings"), list = this.$("sp-list");
+    if (!view || !list) return;
+    const page = this.pageId();
+    const cat = this.path.length ? this.cat(this.path[0]) : null;
+    const sub = cat && this.path.length === 2 ? cat.subs.find((s) => s.id === this.path[1]) : null;
+
+    // título y botón de volver
+    const title = sub ? sub.title : cat ? cat.title : "Ajustes";
+    this.$("sp-title").textContent = title;
+    const subtitle = this.$("sp-sub");
+    const text = sub ? "" : cat && !page ? cat.desc : "";
+    subtitle.textContent = text; subtitle.hidden = !text;
+    this.$("sp-back").hidden = this.path.length === 0;
+    view.dataset.spLevel = String(this.path.length);
+
+    // lista: raíz (categorías) o lista de subpantallas de una categoría con varias
+    if (this.path.length === 0) {
+      const visible = this.tree.filter((c) => !c.dynamic || this.novaReady());
+      list.innerHTML = [1, 2].map((g) => { const items = visible.filter((c) => c.group === g); return items.length ? `<div class="sp-group">${this.rows(items)}</div>` : ""; }).join("");
+      list.hidden = false;
+    } else if (cat && cat.subs && !sub) {
+      list.innerHTML = `<div class="sp-group">${this.rows(cat.subs)}</div>`;
+      list.hidden = false;
+    } else { list.innerHTML = ""; list.hidden = true; }
+
+    // tarjetas: solo las de la pantalla actual
+    view.querySelectorAll("[data-sp]").forEach((el) => el.classList.toggle("sp-on", Boolean(page) && el.dataset.sp === page));
+
+    window.scrollTo(0, 0);
+    if (animate && typeof UI.prefersReducedMotion === "function" && !UI.prefersReducedMotion()) {
+      view.classList.remove("sp-anim-fwd", "sp-anim-back");
+      void view.offsetWidth;                                  // reinicia la animación
+      view.classList.add(dir === "back" ? "sp-anim-back" : "sp-anim-fwd");
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => view.classList.remove("sp-anim-fwd", "sp-anim-back"), 360);
+    }
+  }
+};
+
+/* =========================================================
    NAVEGACIÓN DE AJUSTES (v1.04)
    La barra de arriba lleva a cada categoría y marca en cuál estás mientras te desplazas.
    ========================================================= */
 const SettingsNav = {
-  spy: null,
-  locked: 0,
+  // v1.09: la barra de pastillas con desplazamiento fue sustituida por la navegación por categorías (SettingsPages). Se conservan los nombres
+  // jump / jumpSoon para los enlaces que ya existían (Letras → «Fuente, duetos y más en Ajustes», Ecualizador → Ajustes de sonido…).
+  init() {},
 
-  init() {
-    this.setupSpy();
-  },
+  jump(id) { SettingsPages.openGroup(id); },
 
-  offset() {
-    const bar = $("settings-nav");
-    const top = document.querySelector(".topbar, .app-header");
-    return (bar ? bar.offsetHeight : 0) + (top && getComputedStyle(top).position !== "static" ? top.offsetHeight : 0) + 8;
-  },
+  jumpSoon(id) { SettingsPages.openGroup(id); },
 
-  // Va a una categoría; si Ajustes no está abierta, la abre primero.
-  jump(id, instant) {
-    if (Router.current !== "settings") { Router.go("settings"); this.jumpSoon(id); return; }
-    const target = $("set-" + id);
-    if (!target) return;
-    this.locked = Date.now();
-    this.mark(id);
-    const y = target.getBoundingClientRect().top + window.scrollY - this.offset();
-    const smooth = !instant && !UI.prefersReducedMotion();
-    window.scrollTo({ top: Math.max(0, y), behavior: smooth ? "smooth" : "auto" });
-  },
-
-  jumpSoon(id) {
-    let tries = 0;
-    const attempt = () => {
-      if (Router.current === "settings" && $("view-settings").classList.contains("active")) { this.jump(id, true); return; }
-      if (++tries < 12) setTimeout(attempt, 40);
-    };
-    setTimeout(attempt, 60);
-  },
-
-  mark(id) {
-    document.querySelectorAll("#settings-nav [data-jump]").forEach((btn) => {
-      const on = btn.dataset.jump === id;
-      btn.classList.toggle("active", on);
-      if (on) {
-        btn.setAttribute("aria-current", "true");
-        const nav = $("settings-nav");
-        if (nav && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: btn.offsetLeft - nav.clientWidth / 2 + btn.offsetWidth / 2, behavior: "auto" });
-      } else btn.removeAttribute("aria-current");
-    });
-  },
-
-  setupSpy() {
-    if (!("IntersectionObserver" in window)) return;
-    const sections = Array.from(document.querySelectorAll(".set-group[data-group]")).filter((s) => s.dataset.group !== "about");
-    const visible = new Map();
-    this.spy = new IntersectionObserver((entries) => {
-      entries.forEach((e) => visible.set(e.target.dataset.group, e.isIntersecting ? e.intersectionRatio : 0));
-      if (Date.now() - this.locked < 900) return; // mientras dura el desplazamiento de un toque, manda ese toque
-      let best = null, ratio = 0;
-      sections.forEach((s) => { const r = visible.get(s.dataset.group) || 0; if (r > ratio) { ratio = r; best = s.dataset.group; } });
-      if (best) this.mark(best);
-    }, { rootMargin: "-90px 0px -55% 0px", threshold: [0, 0.1, 0.3, 0.6, 1] });
-    sections.forEach((s) => this.spy.observe(s));
-  }
+  mark() {}
 };
 
 /* =========================================================
@@ -2786,6 +2920,7 @@ const Features = {
     this.safe("carpetas", () => LibraryScan.init());
     this.safe("rendimiento", () => Performance.init());
     this.safe("ajustes", () => SettingsNav.init());
+    this.safe("ajustes por categorías", () => SettingsPages.init());
     this.safe("android", () => this.wireNative());
     this.safe("opciones", () => this.initWatchers());
     this.safe("nova", () => { if (typeof Nova !== "undefined") Nova.init(); });   // Nova Intelligence (etapa 1): solo prepara, no usa la red
@@ -2856,6 +2991,7 @@ const Features = {
       if (typeof UpdateCheck !== "undefined") UpdateCheck.onRoute(name);
       if (typeof PlayerStyle !== "undefined") PlayerStyle.onRoute(name); // v1.06: fondo y volumen del estilo Inmersive
       if (typeof Visuals !== "undefined") Visuals.onRoute(name);          // v1.06: Animated Covers y Canvas
+      if (typeof SettingsPages !== "undefined") SettingsPages.onRoute(name);   // v1.09: Ajustes por categorías
       if (name === "queue") QueueScreen.onRoute();
       else if (name === "timer") SleepTimer.refresh();
       else if (name === "info") SongInfo.onRoute();
@@ -2873,6 +3009,7 @@ const Features = {
       case "battery-optimization": Native.call("requestIgnoreBatteryOptimizations"); break;
       case "lyrics-options": LyricsScreen.toggleOptions(); break;
       case "lyrics-tools": LyricsScreen.toggleTools(); break;
+      case "settings-back": SettingsPages.up(); break;
       // v1.07: foto del artista y edición de álbum
       case "album-edit": MusicEdit.fromPlayer("album"); break;
       case "artist-photo": MusicEdit.fromPlayer("artist"); break;

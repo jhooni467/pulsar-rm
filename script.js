@@ -4144,6 +4144,8 @@ const Router = {
     if (LyricsEditor.isOpen()) { LyricsEditor.close(); return true; }
     if (Editor.isOpen()) { Editor.close(); return true; }
     if (typeof MusicEdit !== "undefined" && MusicEdit.closeTop()) return true;   // v1.07: foto del artista, editar álbum, elegir
+    // v1.09: dentro de una categoría de Ajustes, Atrás sube un nivel (antes de salir de Ajustes)
+    if (Router.current === "settings" && typeof SettingsPages !== "undefined" && SettingsPages.up()) return true;
     // v1.07: la ventana «Ajustes de la letra» de Inmersive se cierra con Atrás (antes Atrás salía de la pantalla y la dejaba «abierta» al volver)
     if (typeof PlayerStyle !== "undefined" && PlayerStyle.active && typeof LyricsScreen !== "undefined" && LyricsScreen.optionsOpen()) { LyricsScreen.toggleOptions(false); return true; }
     if (UI.el.playerMenu && !UI.el.playerMenu.classList.contains("hidden")) { UI.closeMenu(); return true; }

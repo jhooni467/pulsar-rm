@@ -773,84 +773,98 @@ html.im-ly .im-bg-blobs { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .im-chip.pop, .im-menu { animation: none; transition: none; } }
 
 /* =========================================================
-   INMERSIVE con Animated Cover — Motion Artwork de Apple Music (v1.08)
-   · SIN BORDES: ni border, ni outline, ni box-shadow, ni resplandores, ni pseudo-elementos de contorno. Tampoco máscara en los lados ni arriba:
-     antes se difuminaban los cuatro lados de la portada (eso era el «borde» con manchas oscuras a ambos lados).
-   · FORMATO: la portada animada conserva la proporción real del video (--ac-ar = ancho / alto, la calcula visuals.js; 3:4 si no se conoce).
-     Ocupa todo el ancho disponible y sube hasta el borde superior de la pantalla. Se ajusta por contención: no se estira, no se comprime
-     y no se recorta (el recuadro tiene exactamente la proporción del contenido).
-   · DESENFOQUE AMBIENTAL INFERIOR: nace en la parte baja de la portada y se extiende hacia el título y los controles. Mezcla desenfoque
-     progresivo (cuatro capas de backdrop-filter con radios crecientes), degradado de opacidad del propio video y un tinte con los colores
-     de la paleta de la portada (--im-c1..c3), de modo que se funde con el fondo dinámico sin ninguna línea de separación.
-   Los controles y la información siguen exactamente donde estaban: solo la portada crece, por detrás de ellos.
+   INMERSIVE con Animated Cover — 4:5 (v1.09)
+   Solo cuando HAY portada animada y el estilo del reproductor es Inmersive. No afecta a la portada estática, al estilo Pulsar RM ni a las
+   portadas animadas de otras pantallas.
+   · FORMATO 4:5 (ancho:alto): ocupa todo el ancho disponible del teléfono y su altura sale de la proporción. Nunca se estira ni se aplasta:
+     si el video no es 4:5 se encuadra de forma proporcional (object-fit: cover, centrado), sin deformarlo. Va pegada arriba, de borde a borde,
+     hasta el borde superior de la pantalla.
+   · SIN ESPACIO VACÍO: la portada ya no es un hueco flexible; mide lo que mide el 4:5 y el título, la barra y los controles vienen justo
+     detrás. Si sobra altura (teléfonos largos) el sobrante se reparte alrededor de los controles; si falta (teléfonos bajos) la portada se
+     reduce conservando el 4:5 (--ac-rest = altura que necesita todo lo que va debajo).
+   · DEGRADADO INFERIOR: empieza dentro de la parte baja de la portada con opacidad 0 (así no hay costura) y baja suavemente por detrás del
+     título hacia el fondo, mezclando desenfoque progresivo y el tinte de la paleta. Solo cubre esa franja, no la pantalla entera.
+   · CERO BORDES: ni border, ni outline, ni box-shadow, ni resplandores, ni máscaras laterales.
    ========================================================= */
 .im-cover-fade { display: none; }
 .im-cover-wrap:has(#im-cover.has-anim) {
-  --ac-ar: 0.75;
-  --ac-bleed: clamp(40px, 12dvh, 120px);                    /* cuánto baja la portada por detrás del título y la barra (más en pantallas bajas, para que siga siendo grande) */
-  margin-left: calc(-1 * var(--gutter, 22px));
-  margin-right: calc(-1 * var(--gutter, 22px));
-  margin-top: calc(-34px - var(--pad-t, 6px));              /* hasta el borde superior de la pantalla (bajo el gesto de cerrar) */
-  margin-bottom: calc(-1 * var(--ac-bleed));
-  place-items: start center;
+  --ac-overlap: clamp(30px, calc(1000px - 120dvh), 112px);   /* cuánto entra el título en el degradado: 30 px normales, hasta 112 px en teléfonos bajos (así la portada sigue llegando de borde a borde) */
+  --ac-rest: calc(160px + 17.5dvh - (var(--ac-overlap) - 30px));   /* altura que necesita lo de debajo de la portada (título, barra, controles, navegación): medida en teléfonos de 640 a 932 px de alto */
+  --ac-w: min(100%, calc((100dvh - var(--ac-rest) - var(--sab, 0px)) * 0.8));   /* ancho de la portada: todo el ancho, o menos si la pantalla es muy baja */
+  container-type: normal;                                    /* la altura la da el 4:5, no el espacio sobrante */
+  flex: none;
+  min-height: 0;
+  display: block;
+  position: relative;
+  margin: calc(-34px - var(--pad-t, 6px)) calc(-1 * var(--gutter, 22px)) calc(-1 * var(--ac-overlap));   /* hasta el borde superior de la pantalla */
 }
 #im-cover.has-anim {
-  grid-area: 1 / 1;                                         /* misma celda que la capa del desenfoque */
-  width: min(100cqw, calc(100cqh * var(--ac-ar, 0.75)));
+  width: var(--ac-w);
   height: auto;
-  aspect-ratio: var(--ac-ar, 0.75);
-  border-radius: 0;                                         /* sin esquinas, marcos ni contornos */
+  aspect-ratio: 4 / 5;
+  margin: 0 auto;
+  border-radius: 0;
   background: transparent;
   box-shadow: none;
   transform: none;
   animation: none;
-  /* una sola transición vertical: el video se desvanece hacia abajo (degradado de opacidad). Sin máscara en los lados */
-  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 70%, rgba(0, 0, 0, 0.7) 86%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0, #000 70%, rgba(0, 0, 0, 0.7) 86%, transparent 100%);
+  /* el video se desvanece en su parte baja (sin costura con el degradado); ni arriba ni a los lados */
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 78%, rgba(0, 0, 0, 0.6) 90%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 78%, rgba(0, 0, 0, 0.6) 90%, transparent 100%);
 }
 #im-cover.has-anim::after { display: none; }
 #im-cover.has-anim .vs-layer, #im-cover.has-anim .vs-media { border-radius: 0; }
-#im-cover.has-anim .vs-media { object-fit: contain; }
+#im-cover.has-anim .vs-media { object-fit: cover; object-position: center; }      /* otra proporción: encuadre proporcional, nunca deformado */
 
 .im-cover-wrap:has(#im-cover.has-anim) .im-cover-fade {
   display: block;
-  grid-area: 1 / 1;
-  align-self: start;
-  justify-self: center;
-  width: min(100cqw, calc(100cqh * var(--ac-ar, 0.75)));
-  aspect-ratio: var(--ac-ar, 0.75);
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--ac-w);
+  aspect-ratio: 4 / 5;
+  transform: translateX(-50%);
   z-index: 1;
   pointer-events: none;
-  /* el tinte: de transparente a los tonos predominantes y de vuelta a transparente en el borde inferior (el fondo continúa debajo) */
+  /* tinte dentro de la portada: de 0 a la altura del degradado; sigue por debajo en ::after */
   background: linear-gradient(to bottom,
-    transparent 44%,
-    color-mix(in srgb, var(--im-c1, #101a33) 34%, transparent) 64%,
-    color-mix(in srgb, var(--im-c1, #101a33) 52%, transparent) 80%,
-    color-mix(in srgb, var(--im-c1, #101a33) 30%, transparent) 92%,
-    transparent 100%);                                        /* termina en transparente: se funde con el fondo, sin línea al final de la portada */
+    transparent 58%,
+    color-mix(in srgb, var(--im-c1, #101a33) 30%, transparent) 76%,
+    color-mix(in srgb, var(--im-c1, #101a33) 54%, transparent) 100%);
+}
+.im-cover-wrap:has(#im-cover.has-anim) .im-cover-fade::after {   /* continuación por debajo de la portada hasta fundirse con el fondo */
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 34%;
+  background: linear-gradient(to bottom,
+    color-mix(in srgb, var(--im-c1, #101a33) 54%, transparent) 0,
+    color-mix(in srgb, var(--im-c1, #101a33) 26%, transparent) 55%,
+    transparent 100%);
 }
 .im-cover-fade i { position: absolute; left: 0; right: 0; bottom: 0; display: block; }
-/* desenfoque progresivo: cada capa empieza más abajo y desenfoca más; juntas dan una rampa continua de ~2 px a ~34 px */
+/* desenfoque progresivo en la parte baja de la portada: cuatro capas, cada una empieza más abajo y desenfoca más */
 .im-cover-fade i:nth-child(1) {
-  top: 26%;
+  top: 56%;
   -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 48%); mask-image: linear-gradient(to bottom, transparent 0, #000 48%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 45%); mask-image: linear-gradient(to bottom, transparent 0, #000 45%);
 }
 .im-cover-fade i:nth-child(2) {
-  top: 42%;
-  -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 46%); mask-image: linear-gradient(to bottom, transparent 0, #000 46%);
+  top: 66%;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 45%); mask-image: linear-gradient(to bottom, transparent 0, #000 45%);
 }
 .im-cover-fade i:nth-child(3) {
-  top: 56%;
-  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 46%); mask-image: linear-gradient(to bottom, transparent 0, #000 46%);
+  top: 76%;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 45%); mask-image: linear-gradient(to bottom, transparent 0, #000 45%);
 }
 .im-cover-fade i:nth-child(4) {
-  top: 68%;
-  -webkit-backdrop-filter: blur(34px); backdrop-filter: blur(34px);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 44%); mask-image: linear-gradient(to bottom, transparent 0, #000 44%);
+  top: 86%;
+  -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40%); mask-image: linear-gradient(to bottom, transparent 0, #000 40%);
 }
 /* efectos reducidos (Ajustes → Rendimiento): sin desenfoque de fondo, queda el degradado de color y opacidad */
 html[data-fx="off"] .im-cover-fade i { display: none; }
@@ -858,8 +872,12 @@ html[data-fx="off"] .im-cover-fade i { display: none; }
 /* la interfaz queda siempre por delante de la portada que baja por detrás */
 .im-player .im-top, .im-player .im-info, .im-player .im-progress, .im-player .im-controls, .im-player .im-volume, .im-player .im-bottom { position: relative; z-index: 2; }
 
+/* con portada animada, el espacio que sobra en teléfonos largos se reparte alrededor de los controles (no entre la portada y el título) */
+.im-player:has(#im-cover.has-anim) .im-controls { margin-top: auto; margin-bottom: auto; }
+.im-player:has(#im-cover.has-anim) .im-bottom { margin-top: clamp(6px, 1.6dvh, 16px); }
+
 @media (orientation: landscape) and (max-height: 560px) {
-  .im-cover-wrap:has(#im-cover.has-anim) { margin: 0; place-items: center; }
+  .im-cover-wrap:has(#im-cover.has-anim) { margin: 0; container-type: size; flex: 1 1 0; display: grid; place-items: center; --ac-w: min(100%, 62dvh); }
 }
 
 /* =========================================================

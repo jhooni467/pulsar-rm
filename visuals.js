@@ -405,7 +405,7 @@ const Visuals = {
     if (!target.host || !target.show || !meta) { if (current) this.unmount(name); return; }
     const key = target.kind + ":" + plan.id + ":" + meta.t;
     if (current && current.key === key && current.layer.isConnected && target.host.contains(current.layer)) {
-      if (target.kind === "a") { this.fitCover(target.host, meta); target.host.classList.add("has-anim"); }
+      if (target.kind === "a") target.host.classList.add("has-anim");
       return;
     }
     const url = await this.urlOf(target.kind, plan.id);
@@ -417,15 +417,14 @@ const Visuals = {
     const media = this.makeMedia(meta, url);
     layer.appendChild(media);
     target.host.appendChild(layer);
-    if (target.kind === "a") { this.fitCover(target.host, meta); target.host.classList.add("has-anim"); }
+    if (target.kind === "a") target.host.classList.add("has-anim");
     this.mounted[name] = { key, layer, media };
-    // v1.08: la proporción se corrige con el tamaño REAL del archivo en cuanto se conoce (los datos guardados pueden faltar o ser de una
-    // versión anterior). Queda anotada en Ajustes → Diagnóstico para poder comprobar qué medidas tiene cada portada animada.
+    // v1.09: la portada animada de Inmersive es siempre 4:5 (encuadre proporcional, sin deformar). Las medidas reales del archivo quedan anotadas
+    // en Ajustes → Diagnóstico para poder comprobar el encuadre de cada portada animada.
     if (target.kind === "a") {
       const real = () => {
         const w = media.videoWidth || media.naturalWidth || 0, h = media.videoHeight || media.naturalHeight || 0;
         if (!(w > 0 && h > 0)) return;
-        this.fitCover(target.host, { w, h });
         if (typeof Diagnostics !== "undefined") Diagnostics.log("animated cover", w + "×" + h + " (" + (w / h).toFixed(3) + ") · guardado " + (meta.w || 0) + "×" + (meta.h || 0));
       };
       if (media.tagName === "VIDEO") media.addEventListener("loadedmetadata", real, { once: true });
@@ -441,15 +440,6 @@ const Visuals = {
       setTimeout(() => { if (!layer.classList.contains("on") && this.mounted[name] && this.mounted[name].layer === layer) this.failMount(name, layer, key, target.kind); }, 9000);
     } else if (media.complete) show();
     else { media.addEventListener("load", show, { once: true }); media.addEventListener("error", () => this.failMount(name, layer, key, target.kind), { once: true }); }
-  },
-
-  // Proporción real del contenido (ancho / alto): el reproductor Inmersive la usa para no cuadrar, estirar ni recortar la portada animada.
-  // Sin datos fiables se usa 3:4 (la referencia de Apple Music). Solo se acotan los extremos absurdos.
-  fitCover(host, meta) {
-    const w = Number(meta && meta.w) || 0, h = Number(meta && meta.h) || 0;
-    const ratio = w > 0 && h > 0 ? Math.min(1.8, Math.max(0.4, w / h)) : 0.75;
-    const wrap = host.closest ? host.closest(".im-cover-wrap") : null;
-    if (wrap) wrap.style.setProperty("--ac-ar", ratio.toFixed(4));
   },
 
   failMount(name, layer, key, kind) {
