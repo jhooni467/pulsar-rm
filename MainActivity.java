@@ -1,10 +1,8 @@
 package com.pulsarrm.app;
 
 import android.content.ClipData;
-import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
@@ -373,10 +371,6 @@ public class MainActivity extends BridgeActivity {
     public void onStop() {
         super.onStop();
         keepWebAlive();
-        // El icono (Light/Dark) se cambia al salir de la app (solo si de verdad cambió)
-        boolean light = "light".equals(prefs().getString("icon", "dark"));
-        if (light) { setAlias("IconLight", true, false); setAlias("IconDark", false, true); }
-        else { setAlias("IconDark", true, true); setAlias("IconLight", false, false); }
     }
 
     private void keepWebAlive() {
@@ -408,14 +402,10 @@ public class MainActivity extends BridgeActivity {
         if (bridge != null) bridge.onPermissionResult(requestCode);
     }
 
-    /* ---------- Barras del sistema e icono (v1.03) ---------- */
+    /* ---------- Barras del sistema (v1.03) ---------- */
 
     SharedPreferences prefs() {
         return getSharedPreferences("pulsar", MODE_PRIVATE);
-    }
-
-    void savePendingIcon(boolean light) {
-        prefs().edit().putString("icon", light ? "light" : "dark").apply();
     }
 
     void setBars(final String statusHex, final String navHex, final boolean darkIcons) {
@@ -477,22 +467,6 @@ public class MainActivity extends BridgeActivity {
             w.setBackgroundDrawable(bg);
         } catch (Exception ignored) {
             // un color inválido no debe cerrar la app
-        }
-    }
-
-    /** Cambia un alias de icono solo si su estado actual es distinto (evita refrescos del launcher en cada salida). */
-    private void setAlias(String name, boolean enabled, boolean manifestDefault) {
-        try {
-            ComponentName cn = new ComponentName(getPackageName(), "com.pulsarrm.app." + name);
-            int now = getPackageManager().getComponentEnabledSetting(cn);
-            boolean isOn = now == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                || (now == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && manifestDefault);
-            if (isOn == enabled) return;
-            getPackageManager().setComponentEnabledSetting(cn,
-                enabled ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP);
-        } catch (Exception ignored) {
-            // un cambio de icono fallido no debe cerrar la app
         }
     }
 }

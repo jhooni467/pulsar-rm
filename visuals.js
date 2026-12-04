@@ -222,7 +222,7 @@ const Visuals = {
     } catch (error) {
       const why = error && error.message;
       Diagnostics.log("visual", String(why));
-      UI.toast(why === "grande" ? "El archivo es demasiado grande (máximo 120 MB)." : "No se pudo usar ese archivo. Prueba con MP4 (H.264), WebM, GIF o WebP animado.");
+      UI.toast(why === "grande" ? "El archivo es demasiado grande (máximo 120 MB)." : "No se pudo usar ese archivo. Prueba con un video MP4 o WebM, o con un GIF animado.");
       return false;
     }
   },
@@ -447,7 +447,7 @@ const Visuals = {
     Diagnostics.log("visual", "no se pudo reproducir " + key);
     this.failed.add(key);
     this.unmount(name);
-    if (kind === "c") UI.toast("Este dispositivo no puede reproducir ese Canvas. Prueba con otro archivo (MP4 H.264 o WebM).");
+    if (kind === "c") UI.toast("Este dispositivo no puede reproducir ese Canvas. Prueba con otro video (MP4 o WebM).");
     this.sync();
   },
 

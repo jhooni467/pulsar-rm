@@ -1007,7 +1007,7 @@ const AudioQuality = {
   khz(rate) { return (rate / 1000).toFixed(rate % 1000 ? 1 : 0).replace(/(\.\d)0$/, "$1"); },
 
   classify(info) {
-    if (!info || (info.lossless === null && !info.bitrate) || (!info.codec)) return { tier: "unknown", text: "Unknown", detail: "No hay datos suficientes para identificar la calidad de este archivo." };
+    if (!info || (info.lossless === null && !info.bitrate) || (!info.codec)) return { tier: "unknown", text: "Calidad desconocida", detail: "No hay datos suficientes para identificar la calidad de este archivo." };
     const note = " Calidad del archivo de origen; la salida real depende del dispositivo (remuestreo de Android, Bluetooth, altavoz).";
     if (info.lossless === true) {
       const hires = (info.bitDepth || 0) > 16 || (info.sampleRate || 0) > 48000;
@@ -1017,12 +1017,12 @@ const AudioQuality = {
     }
     if (info.lossless === false) {
       const kbps = info.bitrate ? Math.round(info.bitrate / 1000) : 0;
-      if (!kbps) return { tier: "unknown", text: "Unknown · " + info.codec, detail: info.codec + ": no se pudo leer el bitrate." };
+      if (!kbps) return { tier: "unknown", text: "Calidad desconocida · " + info.codec, detail: info.codec + ": no se pudo leer la tasa de bits." };
       const high = (info.codec === "Vorbis" || info.codec === "Opus") ? kbps >= 128 : kbps >= 256;
       const name = high ? "High Quality" : "Standard";
-      return { tier: high ? "high" : "standard", text: name + " · " + info.codec + " · " + (info.estimated ? "~" : "") + kbps + " kbps", detail: name + " (con pérdida: " + info.codec + (info.estimated ? ", bitrate medio estimado" : "") + ")." + note };
+      return { tier: high ? "high" : "standard", text: name + " · " + info.codec + " · " + (info.estimated ? "~" : "") + kbps + " kbps", detail: name + " (con pérdida: " + info.codec + (info.estimated ? ", tasa de bits media estimada" : "") + ")." + note };
     }
-    return { tier: "unknown", text: "Unknown", detail: "No hay datos suficientes para identificar la calidad de este archivo." };
+    return { tier: "unknown", text: "Calidad desconocida", detail: "No hay datos suficientes para identificar la calidad de este archivo." };
   }
 };
 
@@ -1527,7 +1527,7 @@ const QueueScreen = {
   refreshMix() {
     const v = Settings.values;
     const label = $("mix-state");
-    if (label) label.textContent = v.crossfade ? `Crossfade ${v.crossfadeSecs || 4} s` : (v.gapless !== false ? "Continua" : "Normal");
+    if (label) label.textContent = v.crossfade ? `Fundido ${v.crossfadeSecs || 4} s` : (v.gapless !== false ? "Continua" : "Normal");
     const secs = $("mix-secs");
     if (secs) secs.textContent = `${v.crossfadeSecs || 4} s`;
     const block = $("mix-duration");
@@ -1733,7 +1733,7 @@ const LibraryScan = {
 
   addFolder() {
     if (!this.supported()) {
-      UI.toast(Native.available ? "Este Android no permite elegir carpetas (hace falta Android 8 o superior)." : Native.oldShell ? "Este APK es antiguo y no trae las funciones de Android. Instala el último desde Releases." : "Elegir carpetas solo está disponible en la app de Android.");
+      UI.toast(Native.available ? "Este Android no permite elegir carpetas (hace falta Android 8 o superior)." : Native.oldShell ? "Esta versión de la app es antigua y no puede acceder a tus carpetas. Instala la última versión." : "Elegir carpetas solo está disponible en la app de Android.");
       return;
     }
     if (this.running) { UI.toast("Espera a que termine la actualización."); return; }
@@ -1800,7 +1800,7 @@ const LibraryScan = {
       if (text) text.textContent = Native.available
         ? "Este Android no permite elegir carpetas. Puedes importar archivos sueltos."
         : Native.oldShell
-          ? "Este APK es antiguo y no trae las funciones de Android. Instala el último APK desde Releases para elegir carpetas."
+          ? "Esta versión de la app es antigua y no puede acceder a tus carpetas. Instala la última versión para elegirlas."
           : "Elegir carpetas está disponible en la app de Android. En el navegador puedes importar archivos sueltos.";
       box.innerHTML = "";
       return;
@@ -1846,7 +1846,7 @@ const LibraryScan = {
   async start(opts = {}) {
     if (this.running) { UI.toast("Ya se está actualizando la biblioteca."); return; }
     if (!this.supported()) {
-      UI.toast(Native.available ? "Este Android no permite leer carpetas." : Native.oldShell ? "Este APK es antiguo y no trae las funciones de Android. Instala el último desde Releases." : "Actualizar carpetas solo está disponible en la app de Android.");
+      UI.toast(Native.available ? "Este Android no permite leer carpetas." : Native.oldShell ? "Esta versión de la app es antigua y no puede acceder a tus carpetas. Instala la última versión." : "Actualizar carpetas solo está disponible en la app de Android.");
       return;
     }
     if (Library.importing) { UI.toast("Espera a que termine la importación."); return; }
@@ -2490,7 +2490,7 @@ const Performance = {
       const answer = Native.json("setRefreshRate", hz);
       this.applied = answer || null;
       if (answer && answer.display) this.readNative(answer.display);
-      if (!initial && answer && answer.ok === false && hz) UI.toast("Android no aceptó ese cambio. La app limita sus animaciones a esa tasa como alternativa.");
+      if (!initial && answer && answer.ok === false && hz) UI.toast("Tu teléfono no permitió ese cambio. Pulsar RM ajustó sus animaciones a esa tasa.");
     }
     this.renderHz();
   },
@@ -2524,7 +2524,7 @@ const Performance = {
     if ((mem && mem <= 2) || (cores && cores <= 2)) {
       Settings.set("visualFx", false);
       Settings.set("fpsCap", "30");
-      setTimeout(() => UI.toast("Dispositivo con pocos recursos: activamos el modo ligero. Puedes cambiarlo en Ajustes → Rendimiento."), 1500);
+      setTimeout(() => UI.toast("Tu dispositivo va justo de recursos, así que activamos el modo ligero para que la app funcione con fluidez. Puedes cambiarlo en Ajustes → Rendimiento."), 1500);
     }
   },
 
@@ -2544,11 +2544,11 @@ const Performance = {
       lines.push(`Pantalla: ${d.currentHz} Hz ahora · admite ${d.rates.join(", ")} Hz.`);
       if (d.rates.length === 1) lines.push("Este dispositivo solo admite una tasa, por eso no hay más opciones.");
       else if (!d.switchable) lines.push("Android no permite que las apps cambien la tasa de esta pantalla.");
-      if (effective && this.nativeControls()) lines.push(`Perfil ${effective} Hz aplicado por Android (la pantalla puede bajar de tasa por sí sola si no hay movimiento).`);
-      else if (effective) lines.push(`Android no pudo fijar ${effective} Hz: la app limita sus animaciones a ${effective} FPS como alternativa.`);
+      if (effective && this.nativeControls()) lines.push(`Pantalla ajustada a ${effective} Hz. Android puede bajarla solo cuando no hay movimiento para ahorrar batería.`);
+      else if (effective) lines.push(`Tu teléfono no permitió fijar ${effective} Hz, así que Pulsar RM limita sus animaciones a ${effective} cuadros por segundo.`);
     } else {
-      lines.push(`Navegador: se detectan unos ${d.measured || d.currentHz} Hz. Una página web no puede cambiar los Hz de la pantalla; eso solo lo hace la app de Android.`);
-      if (effective) lines.push(`Como alternativa, el perfil ${effective} Hz limita las animaciones de la app a ${effective} FPS.`);
+      lines.push(`Desde el navegador no se puede cambiar la tasa de refresco (se detectan unos ${d.measured || d.currentHz} Hz). Eso solo es posible en la app de Android.`);
+      if (effective) lines.push(`Como alternativa, las animaciones de la app se limitan a ${effective} cuadros por segundo.`);
     }
     const gap = this.frameGap();
     lines.push(gap ? `Animaciones de la app: máximo ${Math.round(1000 / (gap + 1.5))} FPS.` : "Animaciones de la app: a la velocidad de la pantalla.");
@@ -2575,13 +2575,13 @@ const SettingsPages = {
       { id: "p-lyrics", title: "Letras", desc: "Animación, fuente, estilo y visualización", icon: "lyrics" },
       { id: "p-themes", title: "Temas", desc: "El color de la app", icon: "swatch" },
       { id: "p-dynamic", title: "Colores dinámicos", desc: "Colores tomados de la portada que suena", icon: "drop" },
-      { id: "p-appearance", title: "Apariencia", desc: "Modo Light, Dark o Amoled", icon: "contrast" }
+      { id: "p-appearance", title: "Apariencia", desc: "Light, Dark y Modo puro", icon: "contrast" }
     ] },
     { id: "reproduccion", title: "Reproducción", desc: "Audio, ecualizador, transiciones y segundo plano", icon: "play", group: 1, subs: [
       { id: "p-play", title: "General", desc: "Aleatorio, repetición y botón Anterior", icon: "play" },
-      { id: "p-audio", title: "Configuración de audio", desc: "Limitador de picos y audio mono", icon: "wave" },
+      { id: "p-audio", title: "Configuración de audio", desc: "Evitar distorsión y audio mono", icon: "wave" },
       { id: "p-eq", title: "Ecualizador", desc: "10 bandas con modos predefinidos", icon: "sliders" },
-      { id: "p-mix", title: "Transiciones", desc: "Reproducción continua y crossfade", icon: "blend" },
+      { id: "p-mix", title: "Transiciones", desc: "Reproducción continua y fundido entre canciones", icon: "blend" },
       { id: "p-timer", title: "Temporizador", desc: "Detén la música después de un tiempo", icon: "timer" },
       { id: "p-bg", title: "Reproducción en segundo plano", desc: "Pantalla apagada, interrupciones y auriculares", icon: "moon" }
     ] },
@@ -3114,12 +3114,12 @@ const Features = {
     if (battery) battery.classList.toggle("hidden", !(Native.has("isIgnoringBatteryOptimizations") && Native.call("isIgnoringBatteryOptimizations") === false));
     const audio = $("audio-hint");
     if (audio) audio.textContent = AudioGraph.ready || AudioGraph.needed()
-      ? "Procesamiento de audio activo (Web Audio): ecualizador, limitador, mono y balance."
-      : "El procesamiento de audio se activa solo cuando lo necesitas (ecualizador, crossfade, mono o balance).";
+      ? "El procesamiento de sonido está activo: ecualizador, protección contra distorsión, audio mono y balance."
+      : "El procesamiento de sonido se activa solo cuando lo necesitas (ecualizador, fundido entre canciones, audio mono o balance).";
     const about = $("about-device");
     if (about) {
       const d = Performance.display;
-      about.textContent = info ? `App Android · Android API ${info.sdk || "?"} · pantalla ${d.currentHz} Hz` : (Native.oldShell ? "APK antiguo (sin funciones de Android) · instala el último desde Releases" : "Versión web (PWA)");
+      about.textContent = info ? `App para Android · pantalla de ${d.currentHz} Hz` : (Native.oldShell ? "Versión antigua de la app (sin acceso a las carpetas) · instala la última versión" : "Versión web");
     }
     LibraryScan.renderFolders();
     LibraryScan.renderLast();

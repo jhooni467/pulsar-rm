@@ -222,23 +222,25 @@ const THEMES = [
   { id: "forest", name: "Bosque", bg: "#091811", surface: "#11271C", accent: "#4ADE80", accentLight: "#168040" },
   { id: "rose", name: "Rosa", bg: "#180911", surface: "#27111C", accent: "#FF6FB5", accentLight: "#D12C7C" },
   { id: "crimson", name: "Carmesí", bg: "#18090A", surface: "#271113", accent: "#FF4D5E", accentLight: "#CC2638" },
-  { id: "gold", name: "Dorado", bg: "#181409", surface: "#272111", accent: "#F5C542", accentLight: "#9A7000" }
+  { id: "gold", name: "Dorado", bg: "#181409", surface: "#272111", accent: "#F5C542", accentLight: "#9A7000" },
+  // Sin Color: escala de grises, sin ningún acento de color. Funciona con Light, Dark y Modo puro.
+  { id: "mono", name: "Sin Color", bg: "#0B0B0C", surface: "#161617", accent: "#E6E6E8", accentLight: "#2B2B2F" }
 ];
 
 /* Base neutra que se usa mientras Color de portada está activo (no aparece en el selector de temas).
    Sus colores completos están en style.css ([data-theme="cover"]); el acento de Pulsar solo se ve si la canción no tiene color. */
 const NEUTRAL_BASE = { id: "cover", name: "Portada", bg: "#0A0A0D", surface: "#141417", accent: "#A18AFF", accentLight: "#6A45F5" };
 
-/* Modo de la app. "icon" = qué icono lleva (light = icono blanco, dark = icono negro). */
+/* Modo de la app: solo Light y Dark. «Modo puro» (ajuste "pure") es un interruptor aparte que lleva cada modo al blanco o al negro puro.
+   El modo y el tema son independientes, y el icono de la app es siempre el mismo. */
 const MODES = [
-  { id: "light", name: "Light", icon: "light" },
-  { id: "dark", name: "Dark", icon: "dark" },
-  { id: "amoled", name: "Amoled", icon: "dark" }
+  { id: "light", name: "Light" },
+  { id: "dark", name: "Dark" }
 ];
 
 const Settings = {
   defaults: {
-    theme: "pulsar", mode: "dark", eq: { enabled: false, preset: "flat", gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    theme: "pulsar", mode: "dark", pure: false, eq: { enabled: false, preset: "flat", gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
     // v1.03
     coverColor: false,        // la app toma el color de la portada que suena
     coverIntensity: "medium", // low | medium | high
@@ -330,6 +332,17 @@ const Settings = {
         await Store.setSetting("mode", this.values.mode);
       } catch (error) { console.warn(error); }
     }
+    // «Amoled» ya no es un modo: ahora es Dark con «Modo puro». Quien lo tenía elegido conserva exactamente su aspecto.
+    if (this.values.mode === "amoled") {
+      this.values.mode = "dark";
+      this.values.pure = true;
+      try {
+        await Store.setSetting("mode", "dark");
+        await Store.setSetting("pure", true);
+      } catch (error) { console.warn(error); }
+    } else if (!MODES.some((item) => item.id === this.values.mode)) {
+      this.values.mode = this.defaults.mode;
+    }
     // «Fluida con glow» ya no existe: quien la tenía elegida pasa a «Fluida» (su base). Cualquier valor desconocido también.
     if (typeof LYRIC_ANIMS !== "undefined" && !LYRIC_ANIMS.some((item) => item.id === this.values.lyricsAnim)) {
       this.values.lyricsAnim = this.defaults.lyricsAnim;
@@ -345,10 +358,10 @@ const Settings = {
 
   async set(key, value) {
     this.values[key] = value;
-    // Solo el tema y el modo repintan la app y avisan a Android (barras, icono).
+    // Solo el tema y el modo repintan la app y actualizan las barras del sistema en Android.
     // Mover una barra del ecualizador no debe disparar todo eso en cada ajuste.
     // "coverColor" también repinta: al activarlo la app deja la base del tema y usa la neutra (Temas y Color de portada son excluyentes).
-    if (key === "theme" || key === "mode" || key === "coverColor") this.apply();
+    if (key === "theme" || key === "mode" || key === "pure" || key === "coverColor") this.apply();
     this.changed(key);
     try { await Store.setSetting(key, value); } catch (error) { console.warn(error); }
   },
@@ -372,15 +385,17 @@ const Settings = {
     const shownTheme = cover ? NEUTRAL_BASE : theme;
     document.documentElement.setAttribute("data-theme", shownTheme.id);
     document.documentElement.setAttribute("data-mode", mode.id);
+    const pure = Boolean(this.values.pure);
+    document.documentElement.setAttribute("data-pure", String(pure));
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", Themes.colors(shownTheme, mode.id).bg); // color de la barra de estado de Android
+    if (meta) meta.setAttribute("content", Themes.colors(shownTheme, mode.id, pure).bg); // color de la barra de estado de Android
     try {
       localStorage.setItem("pulsar-theme", shownTheme.id); // se usan al abrir, para evitar parpadeo
       localStorage.setItem("pulsar-mode", mode.id);
+      localStorage.setItem("pulsar-pure", pure ? "1" : "0");
     } catch (error) { /* sin almacenamiento local */ }
     Themes.refresh();
     AppMode.refresh();
-    AppIcon.sync(mode);
     CoverColor.sync();      // los porcentajes de color dependen del modo
     NativeBars.syncSoon();  // las barras de Android esperan a que termine el desvanecido
   }
@@ -1013,15 +1028,30 @@ function mixHex(a, b, pct) {
 }
 
 const Themes = {
-  // Colores de la vista previa y de la barra de estado de un tema en cada modo
-  colors(theme, mode) {
+  // Colores de la vista previa y de la barra de estado de un tema en cada modo (y con Modo puro activo o no).
+  // Además del fondo, la superficie y el acento, devuelve texto, texto atenuado y línea para las vistas previas de Ajustes.
+  colors(theme, mode, pure) {
     if (mode === "light") {
-      return { bg: "#FFFFFF", surface: mixHex(theme.accentLight, "#F6F6F9", 0.03), accent: theme.accentLight };
+      return {
+        bg: "#FFFFFF",
+        surface: pure ? "#FFFFFF" : mixHex(theme.accentLight, "#F6F6F9", 0.03),
+        accent: theme.accentLight,
+        ink: mixHex(theme.accentLight, "#15161D", 0.1),
+        muted: mixHex(theme.accentLight, "#9A9EAC", 0.12),
+        line: pure ? "#E1E3EA" : mixHex(theme.accentLight, "#DDDFE8", 0.12)
+      };
     }
-    if (mode === "amoled") {
-      return { bg: "#000000", surface: mixHex(theme.accent, "#080808", 0.06), accent: theme.accent };
+    if (pure) {
+      return {
+        bg: "#000000",
+        surface: mixHex(theme.accent, "#080808", 0.06),
+        accent: theme.accent,
+        ink: "#F5F5F7",
+        muted: "#8E8E96",
+        line: mixHex(theme.accent, "#141414", 0.1)
+      };
     }
-    return { bg: theme.bg, surface: theme.surface, accent: theme.accent };
+    return { bg: theme.bg, surface: theme.surface, accent: theme.accent, ink: "#F5F5FA", muted: "#8993A8", line: mixHex(theme.accent, theme.surface, 0.1) };
   },
 
   init() {
@@ -1043,7 +1073,7 @@ const Themes = {
     document.querySelectorAll(".theme-swatch").forEach((button) => {
       const theme = THEMES.find((item) => item.id === button.dataset.themeId);
       if (!theme) return;
-      const c = this.colors(theme, mode);
+      const c = this.colors(theme, mode, Boolean(Settings.values.pure));
       const swatch = button.querySelector(".swatch");
       if (swatch) {
         swatch.style.setProperty("--sw-bg", c.bg);
@@ -1080,46 +1110,33 @@ const Themes = {
 };
 
 /* =========================================================
-   MODO DE LA APP — Light / Dark / Amoled (Ajustes)
+   MODO DE LA APP — Light / Dark + «Modo puro» (Ajustes → Apariencia)
+   Cada opción muestra una miniatura de la app con el tema elegido y con Modo puro si está activo.
    ========================================================= */
 const AppMode = {
   refresh() {
     const current = Settings.values.mode || "dark";
+    const pure = Boolean(Settings.values.pure);
+    const theme = THEMES.find((item) => item.id === Settings.values.theme) || THEMES[0];
     document.querySelectorAll(".mode-option").forEach((button) => {
-      button.setAttribute("aria-checked", String(button.dataset.modeId === current));
+      const id = button.dataset.modeId;
+      button.setAttribute("aria-checked", String(id === current));
+      const preview = button.querySelector(".mode-preview");
+      if (!preview) return;
+      const c = Themes.colors(theme, id, pure);
+      preview.style.setProperty("--mp-bg", c.bg);
+      preview.style.setProperty("--mp-surface", c.surface);
+      preview.style.setProperty("--mp-accent", c.accent);
+      preview.style.setProperty("--mp-ink", c.ink);
+      preview.style.setProperty("--mp-muted", c.muted);
+      preview.style.setProperty("--mp-line", c.line);
+      preview.style.setProperty("--mp-on-accent", id === "light" ? "#FFFFFF" : c.bg);
     });
   },
 
   select(id) {
     if (!MODES.some((mode) => mode.id === id)) return;
-    const before = MODES.find((mode) => mode.id === (Settings.values.mode || "dark"));
-    const after = MODES.find((mode) => mode.id === id);
     Settings.set("mode", id);
-    // En la app instalada (APK) el icono cambia al cerrarla
-    if (before.icon !== after.icon && window.PulsarNative && typeof window.PulsarNative.setPendingIcon === "function") {
-      UI.toast("El icono cambiará al cerrar la app");
-    }
-  }
-};
-
-/* =========================================================
-   ICONO DE LA APP — Light = icono blanco · Dark y Amoled = icono negro
-   - Pestaña del navegador / iOS: se cambia aquí mismo.
-   - App Android (APK): avisa al código nativo, que aplica el icono al cerrar la app
-     (ver android-icono.md). En una PWA instalada el icono del escritorio no se puede cambiar.
-   ========================================================= */
-const AppIcon = {
-  sync(mode) {
-    const variant = mode.icon;
-    const favicon = document.getElementById("app-icon");
-    const touch = document.getElementById("app-touch-icon");
-    if (favicon) favicon.setAttribute("href", `icon-${variant}-192.png`);
-    if (touch) touch.setAttribute("href", `icon-${variant}-192.png`);
-    try {
-      if (window.PulsarNative && typeof window.PulsarNative.setPendingIcon === "function") {
-        window.PulsarNative.setPendingIcon(variant);
-      }
-    } catch (error) { console.warn("No se pudo avisar al icono nativo", error); }
   }
 };
 
@@ -1228,11 +1245,12 @@ const CoverColor = {
     medium: { sat: 0.85, tint: 1 },
     high:   { sat: 1.15, tint: 1.8 }
   },
-  // Reparto base [fondo, superficies/tarjetas, líneas] por modo (nivel Media). Amoled nunca tiñe el fondo: el negro puro se conserva.
+  // Reparto base [fondo, superficies/tarjetas, líneas] por modo (nivel Media). Con Modo puro el fondo nunca se tiñe: el negro y el blanco puros se conservan.
   TINTS: {
-    dark:   [0.10, 0.12, 0.09],
-    amoled: [0,    0.05, 0.045],
-    light:  [0.035, 0.05, 0.055]
+    dark:      [0.10, 0.12, 0.09],
+    darkPure:  [0,    0.05, 0.045],
+    light:     [0.035, 0.05, 0.055],
+    lightPure: [0,    0,    0.05]
   },
 
   async update(song) {
@@ -1328,7 +1346,7 @@ const CoverColor = {
     const level = this.LEVELS[values.coverIntensity] ? values.coverIntensity : "medium";
     const { sat, tint } = this.LEVELS[level];
     if (color) {
-      // Dos versiones del color: clara (para Dark y Amoled) y oscura (para Light).
+      // Dos versiones del color: clara (para Dark) y oscura (para Light).
       // La intensidad solo cambia la saturación; las portadas en grises se quedan grises.
       const grey = color.s < 0.15;
       const s = grey ? color.s : Math.min(1, Math.max(0.2, color.s * sat));
@@ -1336,7 +1354,8 @@ const CoverColor = {
       root.style.setProperty("--cv-d", this.hslToHex(color.h, s, grey ? 0.34 : 0.4));
     }
     const mode = root.getAttribute("data-mode") || "dark";
-    const base = this.TINTS[mode] || this.TINTS.dark;
+    const pure = root.getAttribute("data-pure") === "true";
+    const base = this.TINTS[pure ? mode + "Pure" : mode] || this.TINTS.dark;
     const [bg, surface, line] = color ? base.map((x) => Math.min(0.4, x * tint)) : [0, 0, 0];
     root.style.setProperty("--t-acc", color ? 1 : 0); // el acento es siempre el de la portada: Temas ya no pinta nada
     root.style.setProperty("--t-bg", bg);
@@ -2329,7 +2348,7 @@ const Stage = {
     if (!stage) return;
     const width = stage.clientWidth, height = stage.clientHeight;
     if (!width || !height) return; // pantalla oculta: se mide cuando vuelva a verse
-    stage.style.setProperty("--cover-size", Math.floor(Math.min(width * 0.88, height, 520)) + "px");
+    stage.style.setProperty("--cover-size", Math.floor(Math.min(width * 0.94, height, 560)) + "px");
   },
 
   watchSize() {
@@ -2898,8 +2917,8 @@ const Equalizer = {
     if (status) {
       const bad = !AudioGraph.supported() || AudioGraph.failed;
       status.textContent = bad
-        ? "Este dispositivo no admite el procesamiento de audio necesario para el ecualizador."
-        : "Motor: Web Audio · 10 bandas reales (filtros biquad). Funciona con todas las canciones, también las de carpetas.";
+        ? "Este dispositivo no permite usar el ecualizador."
+        : "Ecualizador de 10 bandas. Funciona con todas las canciones, también las de tus carpetas.";
       status.classList.toggle("warn", bad);
     }
     const summary = $("eq-summary");

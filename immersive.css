@@ -94,10 +94,7 @@ html.im-bgon body { background: transparent !important; }
 .im-player button:focus-visible,
 .im-player input:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 3px; border-radius: 10px; }
 
-/* Parte alta: solo el gesto de cerrar, como la referencia */
-.im-top { flex: none; display: flex; justify-content: center; height: 34px; }
-.im-close { width: 56px; height: 34px; padding: 6px 14px; opacity: 0.7; }
-.im-close .icon { height: 100%; }
+/* Sin encabezado: la portada empieza arriba y aprovecha todo el espacio. Se cierra con el gesto de deslizar hacia abajo o con el botón atrás de Android. */
 
 /* Portada protagonista: ocupa todo el espacio libre y se mantiene cuadrada */
 .im-cover-wrap {
@@ -337,15 +334,13 @@ html.is-playing .im-cover { transform: scale(1); }
   html[data-player-style="inmersive"] #im-player {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    grid-template-rows: repeat(6, auto);
+    grid-template-rows: repeat(5, auto);
     max-width: none;
     column-gap: clamp(20px, 5vw, 48px);
     align-content: center;
   }
   .im-player > * { grid-column: 2; }
-  .im-player > .im-top { grid-column: 2; grid-row: 1; height: 26px; justify-content: flex-start; }
-  .im-close { padding-inline: 0; width: 44px; }
-  .im-player > .im-cover-wrap { grid-column: 1; grid-row: 1 / span 6; min-height: 0; margin: 0; }
+  .im-player > .im-cover-wrap { grid-column: 1; grid-row: 1 / span 5; min-height: 0; margin: 0; }
   .im-controls { margin-top: 6px; }
   .im-ctl { width: 62px; height: 62px; padding: 13px !important; }
   .im-play { width: 78px; height: 78px; padding: 16px !important; }
@@ -475,13 +470,13 @@ html.vs-full .vs-scrim-bottom { opacity: 0.5; }          /* queda un poco para q
 html.im-on.vs-canvas .im-cover { opacity: 0; pointer-events: none; }
 html.im-on.vs-canvas .im-cover-wrap { cursor: pointer; }
 html.im-on.vs-canvas .im-player { text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55); }
-.im-top, .im-progress, .im-controls, .im-volume, .im-bottom { transition: opacity 0.45s ease; }
+.im-progress, .im-controls, .im-volume, .im-bottom { transition: opacity 0.45s ease; }
 .im-info { transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
-html.vs-full .im-top, html.vs-full .im-progress, html.vs-full .im-controls, html.vs-full .im-volume, html.vs-full .im-bottom { opacity: 0; pointer-events: none; }
+html.vs-full .im-progress, html.vs-full .im-controls, html.vs-full .im-volume, html.vs-full .im-bottom { opacity: 0; pointer-events: none; }
 html.vs-full .im-info { transform: translateY(var(--vs-dy, 0px)); }
 
 @media (prefers-reduced-motion: reduce) {
-  .vs-canvas-media, .vs-scrim, .im-info, .im-top, .im-progress, .im-controls, .im-volume, .im-bottom { transition: none; }
+  .vs-canvas-media, .vs-scrim, .im-info, .im-progress, .im-controls, .im-volume, .im-bottom { transition: none; }
 }
 
 /* La barra de progreso de la pantalla de letras (Inmersive) comparte estos estilos */
@@ -870,7 +865,7 @@ html.im-ly .im-bg-blobs { opacity: 1; }
 html[data-fx="off"] .im-cover-fade i { display: none; }
 
 /* la interfaz queda siempre por delante de la portada que baja por detrás */
-.im-player .im-top, .im-player .im-info, .im-player .im-progress, .im-player .im-controls, .im-player .im-volume, .im-player .im-bottom { position: relative; z-index: 2; }
+.im-player .im-info, .im-player .im-progress, .im-player .im-controls, .im-player .im-volume, .im-player .im-bottom { position: relative; z-index: 2; }
 
 /* con portada animada, el espacio que sobra en teléfonos largos se reparte alrededor de los controles (no entre la portada y el título) */
 .im-player:has(#im-cover.has-anim) .im-controls { margin-top: auto; margin-bottom: auto; }

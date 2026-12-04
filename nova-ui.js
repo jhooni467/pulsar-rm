@@ -29,7 +29,7 @@
     '<h3>Activar Nova Intelligence ✨</h3>' +
     '<p class="nova-lead">Antes de activarlo, esto es lo que debes saber:</p>' +
     '<ul class="nova-list">' +
-    '<li><b>Usará internet.</b> Cuando sus módulos estén disponibles, Nova podrá conectarse a servicios de internet para buscar letras, portadas y datos de tu música.</li>' +
+    '<li><b>Usará internet.</b> Cuando haya servicios disponibles, Nova podrá conectarse a internet para buscar letras, portadas y datos de tu música.</li>' +
     '<li><b>Comparte lo mínimo.</b> Solo el título, el artista, el álbum y la duración de la canción buscada. Nunca tus archivos de audio ni tu biblioteca completa.</li>' +
     '<li><b>Todavía no se conecta a nada.</b> En esta versión no hay ningún servicio conectado ni se hace ninguna petición a internet.</li>' +
     '<li><b>Tú decides.</b> Puedes apagar Nova o retirar tu permiso cuando quieras. Pulsar RM sigue funcionando sin conexión.</li>' +
@@ -165,7 +165,7 @@
       '<h3>¿Qué ocurre al activarlo?</h3>' +
       '<ul class="nova-list">' +
       '<li>La primera vez te pediremos tu permiso. Sin tu «sí» expreso, Nova no se activa.</li>' +
-      '<li>Cuando sus módulos estén disponibles, Nova podrá usar internet para buscar letras, portadas y datos.</li>' +
+      '<li>Cuando haya servicios disponibles, Nova podrá usar internet para buscar letras, portadas y datos.</li>' +
       '<li>Solo compartirá el título, el artista, el álbum y la duración de la canción. Nunca tus archivos ni tu biblioteca.</li>' +
       '<li><b>Ahora mismo no hay ningún servicio conectado:</b> Nova no hace ninguna conexión a internet.</li>' +
       '<li>Pulsar RM sigue funcionando igual sin conexión. Puedes apagar Nova cuando quieras.</li>' +

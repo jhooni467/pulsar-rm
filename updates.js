@@ -262,7 +262,7 @@ const UpdateCheck = {
     const status = $("update-status"), button = $("update-check");
     const say = (text) => { if (status) status.textContent = text; };
     if (this.busy) return;
-    if (!this.repo()) { say("Esta copia de la app no tiene repositorio de actualizaciones configurado."); return; }
+    if (!this.repo()) { say("Esta copia de la app no puede buscar actualizaciones."); return; }
     if (button) button.disabled = true;
     say("Comprobando…");
     const result = await this.check(true);

@@ -181,7 +181,6 @@ final class PulsarBridge {
         try { return activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
     }
 
-    @JavascriptInterface public void setPendingIcon(String variant) { activity.savePendingIcon("light".equals(variant)); }
     /** v1.06 — Pantalla completa del estilo Inmersive: el WebView ocupa toda la pantalla y las barras del sistema son transparentes. */
     @JavascriptInterface public void setEdgeToEdge(boolean on, boolean darkIcons) { activity.setEdgeToEdge(on, darkIcons); }
     /** v1.06 — {"top":px,"bottom":px} con la altura real de las barras del sistema (para reservarles espacio). */

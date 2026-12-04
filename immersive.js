@@ -389,7 +389,7 @@ const PlayerStyle = {
       if (this.badgeSong !== song.id) return;                    // ya cambió la canción
       const quality = AudioQuality.classify(info);
       this.setBadge(quality.text, quality);
-    }).catch(() => { if (this.badgeSong === song.id) this.setBadge("Unknown"); });
+    }).catch(() => { if (this.badgeSong === song.id) this.setBadge("Calidad desconocida"); });
   },
 
   setBadge(text, quality) {

@@ -34,7 +34,8 @@
 // v30 (app v1.06): Animated Covers y Canvas (visuals.js, visuals.css, immersive.*, index.html, features.js); renueva la copia guardada.
 // v31 (app v1.06): refinamiento de Inmersive — fondo a prueba de fallos, pantalla completa, transiciones, letras (immersive.*, visuals.*, index.html); renueva la copia guardada.
 // v32 (app v1.06): pantalla de letras de Inmersive como la referencia de Apple Music (immersive.*, index.html, script.js); renueva la copia guardada.
-const CACHE_NAME = "pulsar-rm-shell-v32";
+// v33 (actualización de diseño): icono oficial único, Light/Dark con Modo puro, tema Sin Color, reproductor Predeterminado rediseñado, flecha de Inmersive eliminada y textos revisados (index.html, script.js, features.js, style.css, immersive.css, iconos); renueva la copia guardada.
+const CACHE_NAME = "pulsar-rm-shell-v33";
 
 const APP_SHELL = [
   "./",
@@ -58,8 +59,6 @@ const APP_SHELL = [
   "icon-192.png",
   "icon-512.png",
   "icon-maskable-512.png",
-  "icon-light-192.png",
-  "icon-dark-192.png",
   "apple-touch-icon.png"
 ];
 

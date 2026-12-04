@@ -23,7 +23,8 @@ Sin ellos la app funciona como PWA: lo que depende de Android se desactiva y se 
 | `getTrackInfo(uri)` | JSON `{sampleRate,channels,bitrate}` | Detalle técnico |
 | `takePendingOpen()` | JSON `{uri,name,mime}` o `""` | Audio que otra app abrió con «Abrir con Pulsar RM». Se entrega una sola vez |
 | v1.05: `getInsets()` | JSON `{top,bottom,left,right}` (px) | Áreas seguras aplicadas al WebView (Diagnóstico) |
-| v1.03: `setPendingIcon`, `setBars`, `setStatusBarHidden`, `getVersion` | | Sin cambios |
+| v1.03: `setBars`, `setStatusBarHidden`, `getVersion` | | Sin cambios |
+| `setPendingIcon` (cambio de icono según el modo) | | **Eliminado**: Pulsar RM tiene un solo icono oficial (capas en `app-icon/`) |
 
 ## Android → Web: `window.PulsarBridge.onNative(tipo, json)`
 `action {name: play|pause|next|previous|stop|seek|interrupt, value}` · `focus {action: duck|unduck|pause|resume|loss}` ·

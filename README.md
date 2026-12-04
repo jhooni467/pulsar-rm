@@ -136,6 +136,16 @@ The next major update is planned to include:
 📚 Version History
 
 <details>
+<summary><strong>Design & identity update (after v1.06)</strong></summary>
+
+- New official icon: one single adaptive icon (with Android 13+ themed icon). It no longer changes with the mode or theme. The original layers live in `app-icon/`.
+- Appearance: only Light and Dark, plus a **Pure mode** switch (pure black in Dark, pure white in Light). The old "Amoled" mode is now Dark + Pure mode, and existing users keep their look automatically.
+- New theme **Sin Color**: a grayscale palette that works with Light, Dark and Pure mode.
+- Immersive player: the top arrow was removed (swipe down or use Back to leave the player).
+- Default player: larger cover, evenly spaced sections and symmetrical controls with the play button always centered.
+- All visible texts reviewed to be clearer and less technical.
+
+</details><details>
 <summary><strong>v1.05 — Full-height screen & back navigation fix</strong></summary>
 
 - Screen: removed the gray strip above the top tabs. The Android window is now truly edge-to-edge and the WebView sits exactly inside the safe areas (status bar when visible, camera cutout, navigation bar, keyboard). Hiding the status bar keeps working.
@@ -176,7 +186,7 @@ The next major update is planned to include:
 </details><details>
 <summary><strong>v1.02 — App feel update</strong></summary>Improvements and corrections
 
-- System bars: the status and navigation bars take the color of the app and adapt to Light, Dark and Amoled modes.
+- System bars: the status and navigation bars take the color of the app and adapt to Light, Dark and Pure modes.
 - In-app dialogs: confirmations use the app's own dialogs instead of the browser ones.
 - Layout: fixed bottom bar without bounce, new icons and an adaptive design.
 

@@ -7,20 +7,23 @@
 <script>
   /* Aplica tema y modo guardados antes de dibujar la página (evita el parpadeo al abrir) */
   try {
-    var t = localStorage.getItem("pulsar-theme"), m = localStorage.getItem("pulsar-mode");
-    /* Los antiguos temas "Claro" y "Medianoche" ahora son los modos Light y Amoled */
+    var t = localStorage.getItem("pulsar-theme"), m = localStorage.getItem("pulsar-mode"), p = localStorage.getItem("pulsar-pure");
+    /* Los antiguos temas "Claro" y "Medianoche" ahora son los modos Light y Dark (este último con Modo puro) */
     if (t === "light") { m = m || "light"; t = "pulsar"; }
     else if (t === "midnight") { m = m || "amoled"; t = "pulsar"; }
+    /* El antiguo modo "Amoled" ahora es Dark con Modo puro */
+    if (m === "amoled") { m = "dark"; p = "1"; }
     if (t) document.documentElement.setAttribute("data-theme", t);
-    document.documentElement.setAttribute("data-mode", m || "dark");
-  } catch (e) { document.documentElement.setAttribute("data-mode", "dark"); }
+    document.documentElement.setAttribute("data-mode", m === "light" ? "light" : "dark");
+    document.documentElement.setAttribute("data-pure", p === "1" ? "true" : "false");
+  } catch (e) { document.documentElement.setAttribute("data-mode", "dark"); document.documentElement.setAttribute("data-pure", "false"); }
 </script>
 <meta name="description" content="Pulsar RM — reproductor de música local.">
 
 <!-- PWA -->
 <link rel="manifest" href="manifest.json">
-<link rel="icon" id="app-icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="apple-touch-icon" id="app-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pulsar RM">
@@ -122,7 +125,7 @@
         <!-- Zona central: portada, letra o cola ("Siguiente") -->
         <div id="stage" class="stage" data-mode="cover">
           <div id="big-cover" class="big-cover"><svg class="art-default" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><circle class="art-glow" cx="80" cy="20" r="48"/><circle class="art-ring" cx="50" cy="50" r="42"/><circle class="art-ring art-ring-2" cx="50" cy="50" r="29"/><g transform="translate(34 34) scale(1.36)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="art-note" d="M9 18V6l10-2v12"/><circle class="art-note" cx="6.5" cy="18" r="2.5"/><circle class="art-note" cx="16.5" cy="16" r="2.5"/></g></svg></div>
-          <div id="vs-p-canvas" class="vs-p-canvas" aria-label="Canvas"></div>
+          <div id="vs-p-canvas" class="vs-p-canvas" aria-label="Video de fondo animado"></div>
         </div>
 
         <h2 id="player-title">Sin reproducción</h2>
@@ -152,9 +155,6 @@
       <!-- ===== Estilo «Inmersive»: diseño alternativo del reproductor (se activa en Ajustes → Apariencia → Estilo del reproductor).
            Usa el mismo motor de reproducción; el diseño Pulsar RM de arriba no se toca. ===== -->
       <div id="im-player" class="im-player" hidden>
-        <header class="im-top">
-          <button type="button" class="im-icon im-close" data-action="close" aria-label="Cerrar reproductor"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        </header>
         <div class="im-cover-wrap"><div id="im-cover" class="im-cover"></div><div class="im-cover-fade" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
         <div class="im-info">
           <div class="im-titles">
@@ -320,11 +320,11 @@
         <summary>Mezcla y transición entre canciones<span id="mix-state" class="mix-state"></span></summary>
         <label class="eq-switch set-row"><span>Reproducción continua<small>La siguiente canción ya está lista: sin pausas entre temas</small></span>
           <input type="checkbox" data-toggle="gapless"><span class="eq-switch-ui" aria-hidden="true"></span></label>
-        <label class="eq-switch set-row"><span>Crossfade<small>Una canción se funde con la siguiente</small></span>
+        <label class="eq-switch set-row"><span>Fundido entre canciones<small>Una canción se funde con la siguiente</small></span>
           <input type="checkbox" data-toggle="crossfade"><span class="eq-switch-ui" aria-hidden="true"></span></label>
         <div id="mix-duration" class="set-block">
           <div class="range-head"><span class="set-label">Duración del fundido</span><b id="mix-secs">4 s</b></div>
-          <input type="range" class="range" min="1" max="12" step="1" data-range="crossfadeSecs" aria-label="Duración del crossfade en segundos">
+          <input type="range" class="range" min="1" max="12" step="1" data-range="crossfadeSecs" aria-label="Duración del fundido en segundos">
         </div>
       </details>
       <div id="queue-list" class="queue-list" aria-live="polite"></div>
@@ -357,7 +357,7 @@
           <button type="button" class="eq-chip danger" data-action="timer-cancel">Cancelar</button>
         </div>
       </div>
-      <p class="hint">Al terminar el tiempo, el volumen baja poco a poco (unos 8 segundos) y la música se pausa. Usa la hora real del sistema, así que no se desajusta con la pantalla apagada.</p>
+      <p class="hint">Al terminar el tiempo, el volumen baja poco a poco (unos 8 segundos) y la música se pausa. Funciona aunque la pantalla esté apagada.</p>
       <p id="timer-native-note" class="hint"></p>
     </section>
 
@@ -445,21 +445,39 @@
         <header class="group-head"><span class="group-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-.6-.3-1-.5-1.4-.3-.4-.4-.8-.4-1.2 0-.9.7-1.6 1.6-1.6H17a3.5 3.5 0 0 0 3.5-3.5C20.5 7 16.7 3.5 12 3.5z"/><circle cx="7.8" cy="11" r=".9" fill="currentColor"/><circle cx="10.5" cy="7.4" r=".9" fill="currentColor"/><circle cx="15" cy="7.8" r=".9" fill="currentColor"/></g></svg></span><div><h2>Apariencia</h2><p>Modo de la app, temas y colores</p></div></header>
       <div data-sp="p-appearance" class="card">
         <h3>Modo de la app</h3>
-        <p>Elige cómo se ve la app. Los temas de abajo se adaptan al modo. El icono cambia al cerrar la app.</p>
+        <p>Elige entre claro u oscuro. El tema de color que elijas abajo funciona con los dos.</p>
         <div id="mode-grid" class="mode-grid" role="radiogroup" aria-label="Modo de la app">
           <button type="button" class="mode-option" role="radio" aria-checked="false" data-mode-id="light">
-            <span class="mode-preview" style="--mp-bg:#FFFFFF"><img src="icon-light-192.png" alt=""></span>
-            <span>Light</span><small>Icono blanco</small>
+            <span class="mode-preview" aria-hidden="true">
+              <i class="mp-top"><b class="mp-dot"></b><b class="mp-dot"></b></i>
+              <i class="mp-cover"></i>
+              <i class="mp-line mp-l1"></i>
+              <i class="mp-line mp-l2"></i>
+              <i class="mp-prog"><b></b></i>
+              <i class="mp-ctl"><b></b><b class="mp-play"></b><b></b></i>
+              <i class="mp-tabs"><b></b><b></b><b></b></i>
+            </span>
+            <span class="mode-name">Light</span>
           </button>
           <button type="button" class="mode-option" role="radio" aria-checked="false" data-mode-id="dark">
-            <span class="mode-preview" style="--mp-bg:#111827"><img src="icon-dark-192.png" alt=""></span>
-            <span>Dark</span><small>Icono negro</small>
-          </button>
-          <button type="button" class="mode-option" role="radio" aria-checked="false" data-mode-id="amoled">
-            <span class="mode-preview" style="--mp-bg:#000000"><img src="icon-dark-192.png" alt=""></span>
-            <span>Amoled</span><small>Icono negro</small>
+            <span class="mode-preview" aria-hidden="true">
+              <i class="mp-top"><b class="mp-dot"></b><b class="mp-dot"></b></i>
+              <i class="mp-cover"></i>
+              <i class="mp-line mp-l1"></i>
+              <i class="mp-line mp-l2"></i>
+              <i class="mp-prog"><b></b></i>
+              <i class="mp-ctl"><b></b><b class="mp-play"></b><b></b></i>
+              <i class="mp-tabs"><b></b><b></b><b></b></i>
+            </span>
+            <span class="mode-name">Dark</span>
           </button>
         </div>
+        <label class="eq-switch set-row">
+          <span>Modo puro</span>
+          <input type="checkbox" data-toggle="pure">
+          <span class="eq-switch-ui" aria-hidden="true"></span>
+        </label>
+        <small class="set-hint">En Dark, el fondo es negro total (ideal para pantallas AMOLED). En Light, el fondo y las tarjetas son blancos. Los colores del tema se mantienen.</small>
       </div>
 
       <div data-sp="p-themes" id="theme-card" class="card theme-card">
@@ -616,11 +634,11 @@
         <p>Evita silencios entre canciones.</p>
         <label class="eq-switch set-row"><span>Reproducción continua<small>La siguiente canción se prepara de antemano</small></span>
           <input type="checkbox" data-toggle="gapless"><span class="eq-switch-ui" aria-hidden="true"></span></label>
-        <label class="eq-switch set-row"><span>Crossfade<small>Una canción se funde con la siguiente</small></span>
+        <label class="eq-switch set-row"><span>Fundido entre canciones<small>Una canción se funde con la siguiente</small></span>
           <input type="checkbox" data-toggle="crossfade"><span class="eq-switch-ui" aria-hidden="true"></span></label>
         <div id="set-mix-duration" class="set-block">
           <div class="range-head"><span class="set-label">Duración del fundido</span><b data-range-out="crossfadeSecs">4 s</b></div>
-          <input type="range" class="range" min="1" max="12" step="1" data-range="crossfadeSecs" aria-label="Duración del crossfade en segundos">
+          <input type="range" class="range" min="1" max="12" step="1" data-range="crossfadeSecs" aria-label="Duración del fundido en segundos">
         </div>
       </div>
       <div data-sp="p-timer" class="card">
@@ -655,12 +673,12 @@
         <header class="group-head"><span class="group-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.6"/><rect x="16.5" y="14" width="4" height="6" rx="1.6"/></g></svg></span><div><h2>Audio</h2><p>Ecualizador y procesamiento de sonido</p></div></header>
       <div data-sp="p-eq" class="card">
         <h3>Ecualizador</h3>
-        <p id="set-eq-text">10 bandas reales, con modos predefinidos y ajuste manual.</p>
+        <p id="set-eq-text">10 bandas, con modos predefinidos y ajuste manual.</p>
         <button type="button" class="chip-btn set-link" data-view="eq">Abrir el ecualizador</button>
       </div>
       <div data-sp="p-audio" class="card">
         <h3>Ajustes de sonido</h3>
-        <label class="eq-switch set-row"><span>Limitador de picos<small>Evita la saturación cuando subes graves en el ecualizador</small></span>
+        <label class="eq-switch set-row"><span>Evitar distorsión<small>Protege el sonido cuando subes los graves en el ecualizador</small></span>
           <input type="checkbox" data-toggle="limiter"><span class="eq-switch-ui" aria-hidden="true"></span></label>
         <label class="eq-switch set-row"><span>Audio mono<small>Mezcla izquierda y derecha en un solo canal</small></span>
           <input type="checkbox" data-toggle="mono"><span class="eq-switch-ui" aria-hidden="true"></span></label>
@@ -677,7 +695,7 @@
         <header class="group-head"><span class="group-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h8A1.5 1.5 0 0 1 20.5 9.7v7.8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></g></svg></span><div><h2>Biblioteca musical</h2><p>Carpetas, actualización y gestión de archivos</p></div></header>
       <div data-sp="p-scan" class="card">
         <h3>Carpetas autorizadas</h3>
-        <p id="folders-text">Elige las carpetas que Pulsar RM puede leer. Se conserva el permiso entre sesiones.</p>
+        <p id="folders-text">Elige las carpetas que Pulsar RM puede leer. Pulsar RM recordará tu elección.</p>
         <div id="folder-list" class="folder-list"></div>
         <button type="button" class="chip-btn set-link" id="folder-add" data-action="folder-add"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></g></svg><span>Añadir carpeta</span></button>
       </div>
@@ -739,14 +757,14 @@
         <label class="eq-switch set-row"><span>Efectos visuales<small>Brillos, sombras y desenfoques. Apágalo si la app va lenta</small></span>
           <input type="checkbox" data-toggle="visualFx"><span class="eq-switch-ui" aria-hidden="true"></span></label>
         <div class="set-block">
-          <span class="set-label">Límite de FPS de las animaciones</span>
+          <span class="set-label">Fluidez de las animaciones (FPS)</span>
           <div class="seg" role="radiogroup" aria-label="Límite de cuadros por segundo" data-seg="fpsCap">
             <button type="button" role="radio" aria-checked="false" data-val="auto">Automático</button>
             <button type="button" role="radio" aria-checked="false" data-val="60">60</button>
             <button type="button" role="radio" aria-checked="false" data-val="30">30</button>
           </div>
         </div>
-        <small class="set-hint">Los <b>FPS</b> son los cuadros que la app dibuja por segundo en sus animaciones (letras, vista previa). No cambian los Hz de la pantalla: limitarlos ahorra batería.</small>
+        <small class="set-hint">Los <b>FPS</b> son los cuadros por segundo de las animaciones de la app (letras, vista previa). Limitarlos ahorra batería y no cambia la tasa de refresco de tu pantalla.</small>
       </div>
       <div data-sp="p-perf" class="card">
         <h3>Pantalla</h3>
@@ -777,7 +795,7 @@
       </div>
       <div data-sp="p-about" class="card">
         <h3>Diagnóstico</h3>
-        <p>Si algo falla, aquí quedan registrados los últimos errores. Cópialos para poder revisarlos.</p>
+        <p>Si algo falla, aquí aparecen los últimos errores. Copia el texto para poder compartirlo y recibir ayuda.</p>
         <pre id="diag-log" class="diag-log" aria-label="Errores registrados"></pre>
         <div class="set-actions">
           <button type="button" class="chip-btn" data-action="diag-copy">Copiar</button>
