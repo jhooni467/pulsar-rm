@@ -36,12 +36,14 @@ jobs:
           test -f "$PROJECT/style.css"
           test -f "$PROJECT/features.js"
           test -f "$PROJECT/manifest.json"
-          rsync -a "$PROJECT/" "$GITHUB_WORKSPACE/"
+
+          # Sync the application files but leave the protected build workflow untouched.
+          rsync -a --exclude='.github/workflows/build-apk.yml' "$PROJECT/" "$GITHUB_WORKSPACE/"
 
           # Remove obsolete theme-dependent PWA icon variants.
           rm -f icon-light-192.png icon-light-512.png icon-dark-192.png icon-dark-512.png
 
-          # Keep the source ZIP available in the repository, but remove the one-time trigger.
+          # Remove the one-time trigger. The helper workflow is removed later using the GitHub app.
           rm -f .sync-pulsar-web.txt
 
           # Correct one obsolete comment only; no runtime logic is changed.
@@ -55,9 +57,6 @@ jobs:
           )
           p.write_text(s, encoding="utf-8")
           PY
-
-          # This is a one-time helper; remove it after the sync.
-          rm -f .github/workflows/sync-web-from-zip.yml
 
       - name: Commit updated Web/Original files
         shell: bash
