@@ -1,1 +1,1 @@
-Trigger the one-time Web/Original sync from pulsar-rm-actualizacion.zip.
+Trigger the corrected one-time Web/Original sync. Revision 2.
