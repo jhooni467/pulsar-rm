@@ -3291,6 +3291,10 @@ html.immersive .bottom-nav {
   display: none;
 }
 
+/* La cabecera principal (logo + Ajustes) solo existe en Inicio. En las demás pantallas el título de la sección ya dice dónde estás,
+   y Ajustes se abre desde la barra inferior. */
+html:not([data-screen="home"]) .topbar { display: none; }
+
 /* Sin barra inferior, la barra de navegación de Android toma el color del fondo */
 :root.immersive[data-theme] {
   --nav-bg0: var(--bg);

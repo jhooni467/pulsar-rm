@@ -16,6 +16,7 @@
     if (t) document.documentElement.setAttribute("data-theme", t);
     document.documentElement.setAttribute("data-mode", m === "light" ? "light" : "dark");
     document.documentElement.setAttribute("data-pure", p === "1" ? "true" : "false");
+    document.documentElement.setAttribute("data-screen", "home"); /* se abre en Inicio: así la cabecera no parpadea */
   } catch (e) { document.documentElement.setAttribute("data-mode", "dark"); document.documentElement.setAttribute("data-pure", "false"); }
 </script>
 <meta name="description" content="Pulsar RM — reproductor de música local.">
@@ -34,6 +35,8 @@
 <link rel="stylesheet" href="nova.css">
 <link rel="stylesheet" href="visuals.css">
 <link rel="stylesheet" href="immersive.css">
+<link rel="stylesheet" href="refine.css">
+<link rel="stylesheet" href="dynamic-border.css">
 </head>
 <body>
 <!-- Fondo dinámico del estilo Inmersive: portada reducida y suavizada (solo se ve en el reproductor Inmersive) -->
@@ -478,6 +481,119 @@
           <span class="eq-switch-ui" aria-hidden="true"></span>
         </label>
         <small class="set-hint">En Dark, el fondo es negro total (ideal para pantallas AMOLED). En Light, el fondo y las tarjetas son blancos. Los colores del tema se mantienen.</small>
+        <button type="button" class="sp-row db-link" data-sp-jump="p-border"><span class="sp-txt"><b>Borde Dinámico</b><small>Un borde que reacciona a la música</small></span><span class="sp-chev" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></g></svg></span></button>
+      </div>
+
+      <!-- ============ BORDE DINÁMICO (Ajustes → Apariencia → Borde Dinámico) ============ -->
+      <div data-sp="p-border" class="card">
+        <h3>Borde Dinámico</h3>
+        <p>Un borde de colores que se mueve con tu música. Usa los colores de la portada y reacciona a los graves, los golpes, las voces y los agudos.</p>
+        <label class="eq-switch set-row"><span>Activar Borde Dinámico<small>Es opcional. Apagado no usa recursos.</small></span><input type="checkbox" data-toggle="dbOn"><span class="eq-switch-ui" aria-hidden="true"></span></label>
+        <div class="db-mock" id="db-mock" aria-hidden="true">
+          <div class="db-mock-screen">
+            <i class="db-mock-top"></i>
+            <i class="db-mock-cover"></i>
+            <i class="db-mock-text db-t1"></i>
+            <i class="db-mock-text db-t2"></i>
+            <i class="db-mock-ctl"></i>
+          </div>
+          <canvas id="db-preview-cv"></canvas>
+        </div>
+        <small id="db-preview-note" class="set-hint">Vista previa en tiempo real.</small>
+        <small id="db-audio-status" class="set-hint"></small>
+      </div>
+
+      <div data-sp="p-border" class="card" id="db-options">
+        <h3>Apariencia</h3>
+        <div class="seg" role="radiogroup" aria-label="Diseño del borde" data-seg="dbStyle">
+          <button type="button" role="radio" aria-checked="false" data-val="spectrum">Espectro</button>
+          <button type="button" role="radio" aria-checked="false" data-val="gradient">Degradado</button>
+          <button type="button" role="radio" aria-checked="false" data-val="line">Línea giratoria</button>
+        </div>
+        <small class="set-hint">Espectro: barras gruesas que suben y bajan con el sonido. Degradado: un contorno fino con colores que fluyen. Línea giratoria: un rayo de luz que recorre el contorno.</small>
+        <span class="set-label">Colores</span>
+        <div class="seg" role="radiogroup" aria-label="Origen de los colores" data-seg="dbColors">
+          <button type="button" role="radio" aria-checked="false" data-val="cover">De la portada</button>
+          <button type="button" role="radio" aria-checked="false" data-val="theme">Del tema</button>
+        </div>
+        <small class="set-hint">Con el tema Sin Color, el borde siempre es gris y blanco.</small>
+        <div class="set-block"><div class="range-head"><span class="set-label">Resplandor</span><b data-db-out="dbGlow"></b></div>
+          <input type="range" class="range" min="0" max="100" step="1" data-scale="100" data-range="dbGlow" aria-label="Resplandor"></div>
+        <small class="set-hint">En 0 se quita el brillo, pero se conservan la forma y el movimiento.</small>
+      </div>
+
+      <div data-sp="p-border" class="card">
+        <h3>Dónde se ve</h3>
+        <label class="eq-switch set-row"><span>Reproductor<small>Alrededor de la portada o de toda la pantalla</small></span><input type="checkbox" data-toggle="dbPlayer"><span class="eq-switch-ui" aria-hidden="true"></span></label>
+        <label class="eq-switch set-row"><span>Letras<small>Alrededor de las letras</small></span><input type="checkbox" data-toggle="dbLyrics"><span class="eq-switch-ui" aria-hidden="true"></span></label>
+        <label class="eq-switch set-row"><span>Resto de la app<small>De fondo y más discreto en Inicio, Biblioteca y Ajustes</small></span><input type="checkbox" data-toggle="dbBg"><span class="eq-switch-ui" aria-hidden="true"></span></label>
+        <span class="set-label">Área del efecto</span>
+        <div class="seg" role="radiogroup" aria-label="Área del efecto" data-seg="dbArea">
+          <button type="button" role="radio" aria-checked="false" data-val="content">Alrededor del contenido</button>
+          <button type="button" role="radio" aria-checked="false" data-val="screen">Toda la pantalla</button>
+        </div>
+        <small class="set-hint">«Alrededor del contenido» rodea la portada (o las letras). El efecto nunca se sale de la pantalla ni tapa botones o textos.</small>
+      </div>
+
+      <div data-sp="p-border" class="card">
+        <h3>Forma</h3>
+        <span class="set-label">Redondez de las esquinas</span>
+        <div class="seg wrap" role="radiogroup" aria-label="Redondez rápida">
+          <button type="button" role="radio" aria-checked="false" data-db-radius="56">Muy redondeado</button>
+          <button type="button" role="radio" aria-checked="false" data-db-radius="40">Redondeado</button>
+          <button type="button" role="radio" aria-checked="false" data-db-radius="24">Equilibrado</button>
+          <button type="button" role="radio" aria-checked="false" data-db-radius="10">Poco redondeado</button>
+          <button type="button" role="radio" aria-checked="false" data-db-radius="0">Cuadrado</button>
+        </div>
+        <div class="set-block"><div class="range-head"><span class="set-label">Radio de las esquinas</span><b data-db-out="dbRadius"></b></div>
+          <input type="range" class="range" min="0" max="64" step="1" data-range="dbRadius" aria-label="Radio de las esquinas"></div>
+      </div>
+
+      <div data-sp="p-border" class="card">
+        <h3>Tamaño y espacio</h3>
+        <div class="set-block"><div class="range-head"><span class="set-label">Tamaño general</span><b data-db-out="dbSize"></b></div>
+          <input type="range" class="range" min="60" max="160" step="1" data-scale="100" data-range="dbSize" aria-label="Tamaño general"></div>
+        <div class="set-block"><div class="range-head"><span class="set-label">Margen respecto a la pantalla</span><b data-db-out="dbMargin"></b></div>
+          <input type="range" class="range" min="0" max="24" step="1" data-range="dbMargin" aria-label="Margen respecto a la pantalla"></div>
+        <div class="set-block"><div class="range-head"><span class="set-label">Separación respecto al contenido</span><b data-db-out="dbGap"></b></div>
+          <input type="range" class="range" min="0" max="32" step="1" data-range="dbGap" aria-label="Separación respecto al contenido"></div>
+        <small class="set-hint">El tamaño no es el brillo: puedes tener un borde pequeño y muy visible.</small>
+      </div>
+
+      <div data-sp="p-border" class="card">
+        <h3>Notoriedad y grosor</h3>
+        <span class="set-label">Qué tan visible es</span>
+        <div class="seg wrap" role="radiogroup" aria-label="Notoriedad" data-seg="dbPresence">
+          <button type="button" role="radio" aria-checked="false" data-val="1">Discreto</button>
+          <button type="button" role="radio" aria-checked="false" data-val="2">Pequeño</button>
+          <button type="button" role="radio" aria-checked="false" data-val="3">Equilibrado</button>
+          <button type="button" role="radio" aria-checked="false" data-val="4">Notable</button>
+          <button type="button" role="radio" aria-checked="false" data-val="5">Grande</button>
+        </div>
+        <div class="set-block"><div class="range-head"><span class="set-label">Intensidad visual</span><b data-db-out="dbIntensity"></b></div>
+          <input type="range" class="range" min="30" max="200" step="1" data-scale="100" data-range="dbIntensity" aria-label="Intensidad visual"></div>
+        <div class="set-block"><div class="range-head"><span class="set-label">Grosor (barras, línea y contorno)</span><b data-db-out="dbThickness"></b></div>
+          <input type="range" class="range" min="2" max="14" step="1" data-range="dbThickness" aria-label="Grosor (barras, línea y contorno)"></div>
+      </div>
+
+      <div data-sp="p-border" class="card">
+        <h3>Reacción musical</h3>
+        <p>Elige qué parte del sonido mueve el borde.</p>
+        <label class="eq-switch set-row"><span>Bajos<small>Graves profundos</small></span><input type="checkbox" data-toggle="dbBass"><span class="eq-switch-ui" aria-hidden="true"></span></label>
+        <label class="eq-switch set-row"><span>Percusión<small>Golpes secos (aproximación: no distingue instrumentos)</small></span><input type="checkbox" data-toggle="dbPerc"><span class="eq-switch-ui" aria-hidden="true"></span></label>
+        <label class="eq-switch set-row"><span>Medios<small>Voces e instrumentos</small></span><input type="checkbox" data-toggle="dbMid"><span class="eq-switch-ui" aria-hidden="true"></span></label>
+        <label class="eq-switch set-row"><span>Agudos<small>Sonidos brillantes</small></span><input type="checkbox" data-toggle="dbTreble"><span class="eq-switch-ui" aria-hidden="true"></span></label>
+        <label class="eq-switch set-row"><span>Energía general<small>Cuánto «suena» la canción en conjunto</small></span><input type="checkbox" data-toggle="dbEnergy"><span class="eq-switch-ui" aria-hidden="true"></span></label>
+        <div class="set-block"><div class="range-head"><span class="set-label">Sensibilidad</span><b data-db-out="dbSens"></b></div>
+          <input type="range" class="range" min="0" max="100" step="1" data-scale="100" data-range="dbSens" aria-label="Sensibilidad"></div>
+        <div class="set-block"><div class="range-head"><span class="set-label">Intensidad de la reacción</span><b data-db-out="dbReact"></b></div>
+          <input type="range" class="range" min="0" max="200" step="1" data-scale="100" data-range="dbReact" aria-label="Intensidad de la reacción"></div>
+        <div class="set-block"><div class="range-head"><span class="set-label">Suavidad del movimiento</span><b data-db-out="dbSmooth"></b></div>
+          <input type="range" class="range" min="0" max="100" step="1" data-scale="100" data-range="dbSmooth" aria-label="Suavidad del movimiento"></div>
+        <div class="set-block"><div class="range-head"><span class="set-label">Velocidad de respuesta</span><b data-db-out="dbSpeed"></b></div>
+          <input type="range" class="range" min="30" max="200" step="1" data-scale="100" data-range="dbSpeed" aria-label="Velocidad de respuesta"></div>
+        <div class="set-block"><div class="range-head"><span class="set-label">Cantidad de movimiento</span><b data-db-out="dbMotion"></b></div>
+          <input type="range" class="range" min="0" max="200" step="1" data-scale="100" data-range="dbMotion" aria-label="Cantidad de movimiento"></div>
       </div>
 
       <div data-sp="p-themes" id="theme-card" class="card theme-card">
@@ -823,6 +939,7 @@
   <nav class="bottom-nav" aria-label="Navegación principal">
     <button type="button" class="nav-item" data-view="home"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11.2L12 4l8 7.2V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span><small>Inicio</small></button>
     <button type="button" class="nav-item" data-view="library"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></g></svg></span><small>Biblioteca</small></button>
+    <button type="button" class="nav-item" data-view="settings"><span class="nav-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.8"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.35 5.35l1.55 1.55M17.1 17.1l1.55 1.55M18.65 5.35L17.1 6.9M6.9 17.1l-1.55 1.55"/></g></svg></span><small>Ajustes</small></button>
   </nav>
 
 </div>
@@ -973,8 +1090,10 @@
   })();
 </script>
 <script src="native.js"></script>
+<script src="color-intel.js"></script>
 <script src="script.js"></script>
 <script src="features.js"></script>
+<script src="dynamic-border.js"></script>
 <!-- Orden de la biblioteca + indicador alfabético, y aviso de nuevas versiones. Si alguno falla, la app sigue igual. -->
 <script src="library-tools.js"></script>
 <script src="updates.js"></script>

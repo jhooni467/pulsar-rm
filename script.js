@@ -290,7 +290,23 @@ const Settings = {
     sortDir: "asc",           // asc | desc
     // aviso de nuevas versiones (updates.js)
     updateSnooze: null,       // { v: "1.06", until: ms } mientras «Recordar más tarde» siga vigente
-    updateCache: null         // { at: ms, info } última respuesta del repositorio (se consulta como mucho cada 6 h)
+    updateCache: null,        // { at: ms, info } última respuesta del repositorio (se consulta como mucho cada 6 h)
+    // Borde Dinámico (dynamic-border.js). Es opcional: viene apagado.
+    dbOn: false,              // interruptor general
+    dbStyle: "spectrum",      // spectrum (Espectro) | gradient (Degradado) | line (Línea giratoria)
+    dbPlayer: true, dbLyrics: true, dbBg: true,   // dónde se ve: reproductor · letras · resto de la app (de fondo, más discreto)
+    dbColors: "cover",        // cover (colores de la portada) | theme (colores del tema)
+    dbRadius: 28,             // redondez de las esquinas, en px (0 = cuadrado)
+    dbSize: 1,                // tamaño general del efecto (0.6 a 1.6)
+    dbMargin: 6,              // margen respecto a los bordes de la pantalla, en px
+    dbGap: 8,                 // separación respecto al contenido (portada o letras), en px
+    dbArea: "content",        // content (alrededor de la portada o las letras) | screen (alrededor de toda la pantalla)
+    dbPresence: "3",          // notoriedad: 1 Discreto · 2 Pequeño · 3 Equilibrado · 4 Notable · 5 Grande
+    dbIntensity: 1,           // intensidad visual (brillo), 0.3 a 2
+    dbThickness: 6,           // grosor de barras, línea y contorno, en px
+    dbGlow: 0.6,              // resplandor (0 = sin resplandor, mantiene forma y movimiento)
+    dbBass: true, dbPerc: true, dbMid: false, dbTreble: false, dbEnergy: true,   // reacción musical: qué parte del sonido mueve el borde
+    dbSens: 0.5, dbReact: 1, dbSmooth: 0.4, dbSpeed: 1, dbMotion: 1               // sensibilidad · intensidad de reacción · suavidad · velocidad · cantidad de movimiento
   },
   values: {},
   watchers: {},
@@ -358,7 +374,7 @@ const Settings = {
 
   async set(key, value) {
     this.values[key] = value;
-    // Solo el tema y el modo repintan la app y actualizan las barras del sistema en Android.
+    // Solo el tema y el modo repintan la app y avisan a Android (barras, icono).
     // Mover una barra del ecualizador no debe disparar todo eso en cada ajuste.
     // "coverColor" también repinta: al activarlo la app deja la base del tema y usa la neutra (Temas y Color de portada son excluyentes).
     if (key === "theme" || key === "mode" || key === "pure" || key === "coverColor") this.apply();
@@ -1232,9 +1248,10 @@ const StatusBar = {
    ========================================================= */
 const CoverColor = {
   song: null,
-  cache: new Map(), // url de portada → { h, s, l } (o null si no hay color)
+  cache: new Map(), // url de portada → análisis de ColorIntel (o null si no se pudo leer)
   token: 0,
-  current: null,
+  current: null,   // color principal { h, s, l } con el que se tiñe la app (solo con "Color de portada")
+  analysis: null,  // análisis completo de la portada que suena
 
   // INTENSIDAD = solo la fuerza del color. En los tres niveles reciben color los mismos elementos
   // (acento, fondo, superficies/tarjetas y líneas) y con el mismo reparto; lo único que cambia es cuánto.
@@ -1253,70 +1270,56 @@ const CoverColor = {
     lightPure: [0,    0,    0.05]
   },
 
+  // Sin importar si "Color de portada" está activo, se analiza la portada de la canción que suena (una vez por portada, en caché):
+  // Borde Dinámico usa esos mismos colores. Solo se tiñe la app si el ajuste está activado.
   async update(song) {
     this.song = song || null;
     const token = ++this.token;
-    const url = song && Settings.values.coverColor ? Covers.get(song) : null;
+    const url = song ? Covers.get(song) : null;
     if (!url) {
+      this.analysis = null;
       this.current = null;
       this.sync();
+      this.emit();
       return;
     }
-    let color = this.cache.get(url);
-    if (color === undefined) {
-      color = await this.extract(url);
-      this.cache.set(url, color);
-      if (this.cache.size > 60) this.cache.delete(this.cache.keys().next().value);
-    }
+    const analysis = await this.analyze(url);
     if (token !== this.token) return; // ya cambió la canción mientras se leía la imagen
-    this.current = color;
+    this.analysis = analysis;
+    this.current = Settings.values.coverColor ? this.primary(analysis) : null;
     this.sync();
+    this.emit();
   },
 
-  extract(url) {
+  // Análisis completo de la portada (varios colores representativos). Ver color-intel.js.
+  analyze(url) {
+    if (this.cache.has(url)) return Promise.resolve(this.cache.get(url));
     return new Promise((resolve) => {
+      const done = (value) => {
+        this.cache.set(url, value);
+        if (this.cache.size > 60) this.cache.delete(this.cache.keys().next().value);
+        resolve(value);
+      };
       const image = new Image();
       image.onload = () => {
-        try {
-          const size = 40;
-          const canvas = document.createElement("canvas");
-          canvas.width = canvas.height = size;
-          const ctx = canvas.getContext("2d", { willReadFrequently: true });
-          ctx.drawImage(image, 0, 0, size, size);
-          resolve(this.pick(ctx.getImageData(0, 0, size, size).data));
-        } catch (error) { resolve(null); }
+        try { done(ColorIntel.fromImage(image)); } catch (error) { done(null); }
       };
-      image.onerror = () => resolve(null);
+      image.onerror = () => done(null);
       image.src = url;
     });
   },
 
-  // Elige el color "protagonista": el tono más presente, dando más peso a lo colorido y de brillo medio.
-  pick(data) {
-    const bins = Array.from({ length: 24 }, () => ({ w: 0, n: 0, r: 0, g: 0, b: 0 }));
-    let total = 0, nr = 0, ng = 0, nb = 0, nn = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i + 3] < 128) continue;
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      const [h, s, l] = CoverColor.rgbToHsl(r, g, b);
-      total++;
-      if (l < 0.1 || l > 0.93) continue; // casi negro o casi blanco
-      if (s < 0.14) { nr += r; ng += g; nb += b; nn++; continue; }
-      const w = (0.05 + s * s) * (1 - Math.abs(l - 0.5) * 0.9);
-      const bin = bins[Math.min(23, Math.floor(h * 24))];
-      bin.w += w; bin.n++; bin.r += r * w; bin.g += g * w; bin.b += b * w;
-    }
-    let best = bins[0];
-    bins.forEach((bin) => { if (bin.w > best.w) best = bin; });
-    if (best.n && best.n >= total * 0.04) {
-      const [h, s, l] = this.rgbToHsl(best.r / best.w, best.g / best.w, best.b / best.w);
-      return { h, s: Math.min(0.9, Math.max(0.5, s)), l };
-    }
-    if (nn) { // portada en grises o blanco y negro
-      const [h, , l] = this.rgbToHsl(nr / nn, ng / nn, nb / nn);
-      return { h, s: 0.06, l };
-    }
-    return null;
+  // Color principal { h, s, l } para teñir la app. Los tonos apagados reales se respetan; solo se evita que queden "lavados".
+  primary(analysis) {
+    if (!analysis || !analysis.colors.length) return null;
+    const c = analysis.colors[0];
+    if (analysis.mono || c.C < 0.02) return { h: c.h, s: 0.06, l: c.l }; // portada en grises o blanco y negro
+    return { h: c.h, s: Math.min(0.92, Math.max(c.C < 0.08 ? 0.34 : 0.5, c.s)), l: c.l };
+  },
+
+  // Avisa a quien use la paleta (Borde Dinámico) de que cambió la portada
+  emit() {
+    try { document.dispatchEvent(new CustomEvent("pulsar:palette", { detail: this.analysis })); } catch (error) { /* sin eventos */ }
   },
 
   rgbToHsl(r, g, b) {
@@ -4207,6 +4210,7 @@ const Router = {
     // Modo inmersivo: en el reproductor (y su ecualizador) se ocultan la barra de arriba y la de abajo.
     const immersive = this.immersive(name);
     const root = document.documentElement;
+    root.dataset.screen = name; // la cabecera con el logo solo se ve en Inicio (ver style.css)
     if (root.classList.contains("immersive") !== immersive) {
       root.classList.toggle("immersive", immersive);
       // la barra de navegación de Android toma el color del fondo mientras no hay barra inferior

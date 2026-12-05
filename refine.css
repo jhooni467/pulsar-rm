@@ -1,0 +1,185 @@
+/* =========================================================
+   PULSAR RM 1.06 — REFINAMIENTO VISUAL
+   Capa final de estilos (se carga la última). No sustituye a style.css: fija en un solo sitio
+     1. la iconografía Bold,
+     2. la jerarquía de textos y los estados activo / inactivo / desactivado,
+     3. el movimiento (pantallas, menús, ventanas, botones).
+   Todo se apoya en las variables de tema que ya existen (--text, --bg, --accent…), así que funciona igual en
+   Light, Dark, Modo puro, Sin Color y con el color de portada.
+   Las animaciones respetan Ajustes → Rendimiento (reducidas / sin animaciones) y la preferencia del sistema
+   «reducir movimiento»: style.css ya acorta o quita todo lo que sea animation / transition.
+   ========================================================= */
+
+:root {
+  /* ---------- Jerarquía de texto: cuatro escalones con diferencia real entre ellos ----------
+     --text       texto principal (≈ 15:1)
+     --text-2     descripciones, subtítulos y datos secundarios (≈ 10–12:1)
+     --muted      opciones disponibles pero no seleccionadas (≈ 5.5–6:1; es el de cada tema)
+     --disabled-fg opciones NO disponibles (≈ 3:1) + fondo y línea propios, para que no dependa solo de la opacidad */
+  --text-2: color-mix(in srgb, var(--text) 84%, var(--bg));
+  --disabled-fg: color-mix(in srgb, var(--text) 36%, var(--bg));
+  --disabled-bg: color-mix(in srgb, var(--text) 4%, var(--bg));
+  --disabled-line: color-mix(in srgb, var(--text) 13%, var(--bg));
+
+  /* Grosor de los iconos de línea (antes 1.9) */
+  --icon-sw: 2.6;
+  --icon-sw-active: 3;
+
+  --spring: cubic-bezier(0.3, 1.45, 0.5, 1);
+  --glide: cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+
+/* =========================================================
+   1. ICONOGRAFÍA BOLD
+   Todos los iconos de línea comparten el mismo grosor. Los rellenos (reproducir, pausa…) no cambian.
+   El logotipo de Pulsar RM (la estrella de .logo) se excluye y no se toca.
+   ========================================================= */
+:not(.logo) > svg.icon g, :not(.logo) > svg.icon path, :not(.logo) > svg.icon circle, :not(.logo) > svg.icon rect,
+:not(.logo) > svg.icon line, :not(.logo) > svg.icon polyline, :not(.logo) > svg.icon polygon, :not(.logo) > svg.icon ellipse {
+  stroke-width: var(--icon-sw);
+}
+.controls .side-btn .icon g { stroke-width: var(--icon-sw); }    /* aleatorio / repetir al mismo peso que el resto */
+
+/* Estado activo: un punto más de grosor, además del color */
+.nav-item.selected .icon g, .nav-item.selected .icon path,
+.tab-btn.selected .icon g, .tab-btn.on .icon g,
+.close-player.selected .icon g, .settings.selected .icon g { stroke-width: var(--icon-sw-active); }
+
+/* =========================================================
+   2. TEXTO Y ESTADOS
+   ========================================================= */
+
+/* Descripciones y textos secundarios: más claros que las etiquetas inactivas */
+.set-hint, .card > p, .card p.set-desc, .eq-switch small, .set-row small, .group-sub,
+.welcome .description, #home-text, .empty p, .song-details small, .section-tools span,
+.hub-item small, .sub-item small, .set-item small, .theme-card small, .range-head small,
+.stat small, .info-row small, .about small {
+  color: var(--text-2);
+}
+
+/* Barra inferior: el activo se distingue por forma (píldora), color Y peso, no solo por un tono distinto */
+.nav-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 0; }
+.nav-item .nav-icon {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 32px;
+  border-radius: 16px;
+  font-size: 22px;
+  background: transparent;
+  transition: background-color 0.3s ease, color 0.3s ease, transform 0.35s var(--spring);
+}
+.nav-item small { margin-top: 0; font-size: 11px; font-weight: 500; transition: color 0.3s ease; }
+.nav-item.selected { color: var(--text); }
+.nav-item.selected small { font-weight: 700; color: var(--text); }
+.nav-item.selected .nav-icon {
+  transform: none;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.nav-item:active .nav-icon { transform: scale(0.9); }
+
+/* Pestañas y opciones: seleccionada = relleno + peso; disponible = línea visible + texto atenuado */
+.tabs button, .seg button { font-weight: 600; }
+.tabs button:not(.active) { border: 1px solid var(--border2); }
+.tabs button.active, .seg button[aria-checked="true"] { font-weight: 700; }
+.seg button[aria-checked="false"] { color: var(--muted); }
+.mode-option[aria-checked="false"] { opacity: 1; color: var(--muted); }
+.mode-option[aria-checked="true"] .mode-name { font-weight: 700; }
+
+/* Interruptor: apagado = riel apagado con botón claro; encendido = riel de acento con botón del color del texto sobre acento */
+.eq-switch-ui { box-shadow: inset 0 0 0 1.5px var(--border3); }
+.eq-switch input:checked + .eq-switch-ui { box-shadow: none; }
+
+/* Controles deslizantes: pista visible y pulgar grande */
+.range { height: 36px; }
+
+/* ----- Desactivado: sigue visible, pero con otro color, fondo y línea (ya no es solo «opacity») ----- */
+html button:disabled, html .chip-btn.disabled, html .add-music.disabled, html [aria-disabled="true"] {
+  opacity: 1;
+  color: var(--disabled-fg);
+  background: var(--disabled-bg);
+  border: 1px dashed var(--disabled-line);
+  box-shadow: none;
+  filter: none;
+  cursor: not-allowed;
+}
+html button:disabled .icon, html .chip-btn.disabled .icon, html [aria-disabled="true"] .icon { color: var(--disabled-fg); }
+html .artist-actions .chip-btn:disabled { opacity: 1; }
+
+/* Bloques enteros desactivados (por ejemplo, los temas mientras el color de portada está activo) */
+html .set-block.disabled { opacity: 1; pointer-events: none; }
+html .set-block.disabled .set-label, html .set-block.disabled small, html .set-block.disabled span { color: var(--disabled-fg); }
+html .set-block.disabled .seg { background: var(--disabled-bg); border: 1px dashed var(--disabled-line); }
+html .set-block.disabled .seg button, html .set-block.disabled .seg button[aria-checked="true"] {
+  background: transparent;
+  color: var(--disabled-fg);
+}
+html .set-block.disabled .seg button[aria-checked="true"] { text-decoration: underline; text-underline-offset: 4px; }
+html .set-block.disabled .eq-switch-ui { background: var(--disabled-bg); box-shadow: inset 0 0 0 1.5px var(--disabled-line); }
+html .set-block.disabled .eq-switch-ui::after { background: var(--disabled-fg); }
+html .set-block.disabled .range { accent-color: var(--disabled-fg); }
+
+html .range:disabled { accent-color: var(--disabled-fg); }
+html .eq-switch input:disabled + .eq-switch-ui { background: var(--disabled-bg); box-shadow: inset 0 0 0 1.5px var(--disabled-line); }
+html .eq-switch input:disabled + .eq-switch-ui::after { background: var(--disabled-fg); }
+html .eq-switch input:disabled ~ *, html .eq-switch input:disabled ~ span { color: var(--disabled-fg); }
+html .theme-card.is-locked .theme-swatch { opacity: 1; filter: grayscale(1); border-style: dashed; }
+
+/* =========================================================
+   3. MOVIMIENTO
+   Solo transform y opacity (lo más fluido en Android). Duraciones entre 0.2 y 0.5 s.
+   ========================================================= */
+
+/* Pantallas: entran con un pequeño deslizamiento + escala y sus bloques aparecen escalonados */
+@keyframes viewIn {
+  from { opacity: 0; transform: translateY(18px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes blockIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: none; }
+}
+.view.active { animation: viewIn 0.42s var(--glide) backwards; }
+#view-home.active > *, #view-library.active > *, #view-settings.active > * {
+  animation: blockIn 0.45s var(--glide) backwards;
+}
+#view-home.active > :nth-child(2), #view-library.active > :nth-child(2), #view-settings.active > :nth-child(2) { animation-delay: 0.04s; }
+#view-home.active > :nth-child(3), #view-library.active > :nth-child(3), #view-settings.active > :nth-child(3) { animation-delay: 0.08s; }
+#view-home.active > :nth-child(n+4), #view-library.active > :nth-child(n+4), #view-settings.active > :nth-child(n+4) { animation-delay: 0.12s; }
+
+/* Menús, ventanas y avisos */
+@keyframes popIn   { from { opacity: 0; transform: scale(0.9) translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes sheetIn { from { opacity: 0; transform: translateY(32px) scale(0.985); } to { opacity: 1; transform: none; } }
+.popover { transform-origin: top right; animation-duration: 0.26s; animation-timing-function: var(--spring); }
+
+/* Cambio de canción: la portada entra con un pequeño rebote y el texto sube */
+@keyframes stageIn { from { opacity: 0; transform: scale(0.9) translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes textIn  { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes iconPop { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: none; } }
+.big-cover.swap { animation-duration: 0.5s; animation-timing-function: var(--spring); }
+
+/* Respuesta al tocar: todos los botones se hunden un poco y los redondos / de icono dibujan un halo.
+   :where() no suma especificidad: los botones que ya tienen su propio gesto lo conservan. */
+:where(button, .song-item, .chip-btn, .tab-btn, .nav-item) {
+  transition:
+    background-color 0.28s ease, color 0.28s ease, border-color 0.28s ease,
+    box-shadow 0.28s ease, opacity 0.2s ease, transform 0.18s var(--spring);
+}
+:where(button:not(:disabled), .song-item):active { transform: scale(0.96); }
+.close-player:active, .controls button:active, .sort-btn:active, .more-btn:active {
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 16%, transparent);
+  border-radius: 50%;
+}
+.controls .round-btn.big:active { transform: scale(0.92); box-shadow: 0 0 0 10px color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* Estados activo ↔ inactivo: el cambio se ve, no salta */
+.tabs button, .seg button, .tab-btn, .theme-swatch, .mode-option, .hz-grid button, .eq-switch-ui, .eq-switch-ui::after {
+  transition-property: background-color, color, border-color, box-shadow, transform;
+  transition-duration: 0.3s;
+  transition-timing-function: ease;
+}
+.tabs button.active, .seg button[aria-checked="true"], .hz-grid button[aria-checked="true"] { transform: none; }
+
+/* Elementos de listas que entran al cambiar de pestaña */
+@keyframes itemIn { from { opacity: 0; transform: translateY(14px) scale(0.99); } to { opacity: 1; transform: none; } }

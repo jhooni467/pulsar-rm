@@ -2575,7 +2575,8 @@ const SettingsPages = {
       { id: "p-lyrics", title: "Letras", desc: "Animación, fuente, estilo y visualización", icon: "lyrics" },
       { id: "p-themes", title: "Temas", desc: "El color de la app", icon: "swatch" },
       { id: "p-dynamic", title: "Colores dinámicos", desc: "Colores tomados de la portada que suena", icon: "drop" },
-      { id: "p-appearance", title: "Apariencia", desc: "Light, Dark y Modo puro", icon: "contrast" }
+      { id: "p-appearance", title: "Apariencia", desc: "Light, Dark, Modo puro y Borde Dinámico", icon: "contrast" },
+      { id: "p-border", title: "Borde Dinámico", desc: "Un borde que reacciona a la música", icon: "border", hidden: true }   // se abre desde Apariencia (y desde Ajustes → Personalización)
     ] },
     { id: "reproduccion", title: "Reproducción", desc: "Audio, ecualizador, transiciones y segundo plano", icon: "play", group: 1, subs: [
       { id: "p-play", title: "General", desc: "Aleatorio, repetición y botón Anterior", icon: "play" },
@@ -2602,6 +2603,7 @@ const SettingsPages = {
   },
 
   path: [],            // [] raíz · [categoría] · [categoría, subpantalla]
+  backTo: "",          // subpantalla a la que se vuelve desde una pantalla abierta con data-sp-jump (Apariencia → Borde Dinámico)
   keep: false,         // la próxima vez que se abra Ajustes se conserva la pantalla en la que se estaba
   returnKeep: false,   // se salió a una pantalla hija (Ecualizador): al volver se conserva
   prev: "",
@@ -2627,6 +2629,7 @@ const SettingsPages = {
     gauge: '<path d="M4.6 16.5a8.2 8.2 0 1 1 14.8 0"/><path d="M12 13l3.6-4.2"/><circle cx="12" cy="13.4" r="1.2" fill="currentColor"/>',
     spark: '<path d="M12 3.5l1.9 5.2 5.2 1.9-5.2 1.9L12 17.7l-1.9-5.2-5.2-1.9 5.2-1.9z"/><path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
     info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2M12 7.8h.01"/>',
+    border: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M8 16v-3M12 16V8M16 16v-5"/>',
     chev: '<path d="M9.5 5.5L16 12l-6.5 6.5"/>'
   },
 
@@ -2639,6 +2642,15 @@ const SettingsPages = {
     list.addEventListener("click", (event) => {
       const row = event.target.closest("[data-sp-go]");
       if (row) this.open(row.dataset.spGo);
+    });
+    // «Borde Dinámico» se abre desde la pantalla Apariencia y al volver se regresa a ella
+    const view = this.$("view-settings");
+    if (view) view.addEventListener("click", (event) => {
+      const go = event.target.closest("[data-sp-jump]");
+      if (!go || this.path.length !== 2) return;
+      this.backTo = this.path[1];
+      this.path = [this.path[0], go.dataset.spJump];
+      this.render(true, "fwd");
     });
     // Nova dibuja su sección cuando está lista: la categoría aparece entonces
     const nova = this.$("set-nova");
@@ -2661,6 +2673,13 @@ const SettingsPages = {
   // Sube un nivel. Devuelve true si había adónde subir (así Atrás de Android sabe si lo gestionó Ajustes).
   up() {
     if (!this.path.length) return false;
+    if (this.backTo && this.path.length === 2 && this.path[1] === "p-border") {   // Borde Dinámico → vuelve a Apariencia
+      this.path = [this.path[0], this.backTo];
+      this.backTo = "";
+      this.render(true, "back");
+      return true;
+    }
+    this.backTo = "";
     this.path.pop();
     this.render(true, "back");
     return true;
@@ -2723,13 +2742,14 @@ const SettingsPages = {
       list.innerHTML = [1, 2].map((g) => { const items = visible.filter((c) => c.group === g); return items.length ? `<div class="sp-group">${this.rows(items)}</div>` : ""; }).join("");
       list.hidden = false;
     } else if (cat && cat.subs && !sub) {
-      list.innerHTML = `<div class="sp-group">${this.rows(cat.subs)}</div>`;
+      list.innerHTML = `<div class="sp-group">${this.rows(cat.subs.filter((s) => !s.hidden))}</div>`;
       list.hidden = false;
     } else { list.innerHTML = ""; list.hidden = true; }
 
     // tarjetas: solo las de la pantalla actual
     view.querySelectorAll("[data-sp]").forEach((el) => el.classList.toggle("sp-on", Boolean(page) && el.dataset.sp === page));
 
+    if (typeof DynamicBorder !== "undefined" && DynamicBorder.started) DynamicBorder.refresh();   // la vista previa de Borde Dinámico solo dibuja mientras se ve
     window.scrollTo(0, 0);
     if (animate && typeof UI.prefersReducedMotion === "function" && !UI.prefersReducedMotion()) {
       view.classList.remove("sp-anim-fwd", "sp-anim-back");
@@ -2952,6 +2972,7 @@ const Features = {
     this.safe("reproducir desde fuera", () => { ExternalPlay.ready = true; ExternalPlay.check(); });
     this.safe("estilo del reproductor", () => { if (typeof PlayerStyle !== "undefined") PlayerStyle.init(); });   // v1.06: Pulsar RM · Inmersive
     this.safe("animated covers y canvas", () => { if (typeof Visuals !== "undefined") return Visuals.init(); });   // v1.06: contenido visual compartido
+    this.safe("borde dinámico", () => { if (typeof DynamicBorder !== "undefined") DynamicBorder.init(); });   // v1.06: borde que reacciona a la música (dynamic-border.js)
     this.safe("nova", () => { if (typeof Nova !== "undefined") Nova.afterLoad(); });
     this.safe("buscar versión", () => { if (typeof UpdateCheck !== "undefined") UpdateCheck.start(); });   // en segundo plano, a los 4 s
     // Un APK nuevo puede haber perdido permisos de carpeta: se comprueba en silencio (no se lee ningún archivo)

@@ -616,8 +616,15 @@ const PlayerStyle = {
     const avg = { r: tr / n, g: tg / n, b: tb / n };
     const mix = (c, t, k) => ({ r: c.r * (1 - k) + t.r * k, g: c.g * (1 - k) + t.g * k, b: c.b * (1 - k) + t.b * k });
     const black = { r: 6, g: 9, b: 18 };
-    const c2 = this.tone(vivid || avg, 0.3, 0.5, 1.0);
-    return { c1: this.rgb(mix(avg, black, 0.5)), c2: this.rgb(c2), c3: this.rgb(mix(dark || avg, black, 0.72)), c4: this.rgb(this.tone(avg, 0.46, 0.64, 0.3)) };
+    // Color Intelligence (color-intel.js): el color vivo y un segundo color distinto salen del análisis por zonas, sin que
+    // el negro, el blanco o los grises de la imagen distorsionen la elección. Si no hay análisis se usa la celda más viva.
+    let main = vivid || avg, second = null;
+    try {
+      const ci = typeof ColorIntel !== "undefined" ? ColorIntel.analyze(data, size) : null;
+      if (ci && !ci.mono && ci.colors.length) { main = ci.colors[0]; second = ci.colors[1] || null; }
+    } catch (error) { /* se queda con la celda más viva */ }
+    const c2 = this.tone(main, 0.3, 0.5, 1.0);
+    return { c1: this.rgb(mix(avg, black, 0.5)), c2: this.rgb(c2), c3: this.rgb(mix(dark || avg, black, 0.72)), c4: this.rgb(second ? this.tone(second, 0.4, 0.6, 0.85) : this.tone(avg, 0.46, 0.64, 0.3)) };
   },
 
   // Ajusta el brillo de un color a [lmin, lmax] (en HSL) y le da un poco más de vida
