@@ -1,0 +1,66 @@
+name: Publish Pulsar RM Web refinement ZIP
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "pulsar-rm-refinamiento-borde-dinamico.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  publish-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Validate and extract Web/Original update
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="pulsar-rm-refinamiento-borde-dinamico.zip"
+          test -f "$ZIP"
+          unzip -t "$ZIP"
+          mkdir -p "$RUNNER_TEMP/pulsar-web-update"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/pulsar-web-update"
+          PROJECT="$RUNNER_TEMP/pulsar-web-update/pulsar-rm-main"
+
+          # Confirm this is the expected Web/Original project.
+          test -f "$PROJECT/index.html"
+          test -f "$PROJECT/script.js"
+          test -f "$PROJECT/style.css"
+          test -f "$PROJECT/features.js"
+          test -f "$PROJECT/manifest.json"
+          test -f "$PROJECT/color-intel.js"
+          test -f "$PROJECT/dynamic-border.js"
+          test -f "$PROJECT/dynamic-border.css"
+          test -f "$PROJECT/refine.css"
+
+          # Sync app files only. Keep the repository's protected Android build workflow.
+          rsync -a --exclude='.github/' "$PROJECT/" "$GITHUB_WORKSPACE/"
+
+          # Retire old theme-specific launcher artwork; keep the official universal icons.
+          rm -f icon-light-192.png icon-light-512.png icon-dark-192.png icon-dark-512.png
+
+          # Remove the one-time upload from the repository after its contents are installed.
+          rm -f "$ZIP"
+
+      - name: Commit Web/Original update
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes detected."
+            exit 1
+          fi
+          git commit -m "Publish Pulsar RM 1.06 visual refinement and Dynamic Border"
+          git push origin HEAD:main
