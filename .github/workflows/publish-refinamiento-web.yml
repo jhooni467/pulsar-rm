@@ -32,23 +32,32 @@ jobs:
           PROJECT="$RUNNER_TEMP/pulsar-web-update/pulsar-rm-main"
 
           # Confirm this is the expected Web/Original project.
-          test -f "$PROJECT/index.html"
-          test -f "$PROJECT/script.js"
-          test -f "$PROJECT/style.css"
-          test -f "$PROJECT/features.js"
-          test -f "$PROJECT/manifest.json"
-          test -f "$PROJECT/color-intel.js"
-          test -f "$PROJECT/dynamic-border.js"
-          test -f "$PROJECT/dynamic-border.css"
-          test -f "$PROJECT/refine.css"
+          for file in index.html script.js style.css features.js manifest.json color-intel.js dynamic-border.js dynamic-border.css refine.css sw.js; do
+            test -f "$PROJECT/$file" || { echo "Missing required Web file: $file"; exit 1; }
+          done
 
-          # Sync app files only. Keep the repository's protected Android build workflow.
-          rsync -a --exclude='.github/' "$PROJECT/" "$GITHUB_WORKSPACE/"
+          # Copy only the files used by the Web/PWA. Preserve Android Java sources,
+          # Gradle/build configuration, Capacitor files and all existing workflows.
+          for file in \
+            index.html script.js style.css features.js immersive.js immersive.css \
+            visuals.js visuals.css updates.js native.js library-tools.js \
+            nova-core.js nova-net.js nova-store.js nova-ui.js nova.css \
+            refine.css dynamic-border.js dynamic-border.css color-intel.js \
+            sw.js manifest.json icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png; do
+            test -f "$PROJECT/$file" || { echo "Missing Web asset: $file"; exit 1; }
+            cp "$PROJECT/$file" "$GITHUB_WORKSPACE/$file"
+          done
 
-          # Retire old theme-specific launcher artwork; keep the official universal icons.
+          # App-icon resources are part of the official identity; retain them for Android packaging.
+          if [ -d "$PROJECT/app-icon" ]; then
+            rm -rf "$GITHUB_WORKSPACE/app-icon"
+            cp -a "$PROJECT/app-icon" "$GITHUB_WORKSPACE/app-icon"
+          fi
+
+          # Retire old theme-specific launcher artwork. Keep the universal official icons.
           rm -f icon-light-192.png icon-light-512.png icon-dark-192.png icon-dark-512.png
 
-          # Remove the one-time upload from the repository after its contents are installed.
+          # Remove the one-time upload from the repository after validation and copying.
           rm -f "$ZIP"
 
       - name: Commit Web/Original update
