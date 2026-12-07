@@ -77,7 +77,14 @@ jobs:
             nova-core.js nova-net.js nova-store.js nova-ui.js nova.css \
             refine.css dynamic-border.js dynamic-border.css color-intel.js \
             sw.js manifest.json icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png
-          git add -A -- app-icon/ icon-light-192.png icon-light-512.png icon-dark-192.png icon-dark-512.png
+          if [ -d app-icon ]; then
+            git add -A -- app-icon/
+          fi
+          for obsolete in icon-light-192.png icon-light-512.png icon-dark-192.png icon-dark-512.png; do
+            if git ls-files --error-unmatch "$obsolete" >/dev/null 2>&1; then
+              git add -A -- "$obsolete"
+            fi
+          done
 
           if git diff --cached --quiet; then
             echo "::error::El ZIP es válido, pero no contiene cambios reales en Pulsar RM. Se conserva en el repositorio para inspección."
