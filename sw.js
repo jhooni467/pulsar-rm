@@ -34,8 +34,9 @@
 // v30 (app v1.06): Animated Covers y Canvas (visuals.js, visuals.css, immersive.*, index.html, features.js); renueva la copia guardada.
 // v31 (app v1.06): refinamiento de Inmersive — fondo a prueba de fallos, pantalla completa, transiciones, letras (immersive.*, visuals.*, index.html); renueva la copia guardada.
 // v32 (app v1.06): pantalla de letras de Inmersive como la referencia de Apple Music (immersive.*, index.html, script.js); renueva la copia guardada.
-// v34: Color Intelligence (color-intel.js), refinamiento visual (refine.css: iconos Bold, contraste, movimiento), cabecera solo en Inicio y Borde Dinámico (dynamic-border.js/.css); renueva la copia guardada.
-const CACHE_NAME = "pulsar-rm-shell-v34";
+// v34: Color Intelligence, refinamiento visual y primera versión de Borde Dinámico.
+// v35: analizador de audio robusto, halo difuso, línea optimizada y caché renovada.
+const CACHE_NAME = "pulsar-rm-shell-v35";
 
 const APP_SHELL = [
   "./",

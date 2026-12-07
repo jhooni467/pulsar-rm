@@ -36,63 +36,156 @@ const BorderAudio = {
   analyser: null,
   freq: null,
   prevFreq: null,
-  sources: new Map(),        // <audio> → { node, track }
+  sources: new Map(),
+  graphNodes: [],
   hooked: false,
-  supported: null,           // null = aún no se sabe · true · false
+  supported: null,
+  sourceMode: null,
+  ownsContext: false,
+  status: "idle",
+  lastAttachAt: 0,
+  resumePending: false,
   binLo: null,
   binHi: null,
   idx: { bassEnd: 0, midLo: 0, midHi: 0, trLo: 0, trHi: 0 },
-  levels: new Float32Array(DB_BANDS),   // bandas normalizadas 0..1
+  levels: new Float32Array(DB_BANDS),
   feat: { bass: 0, mid: 0, treble: 0, energy: 0, kick: 0, live: false },
-  agc: 0.35,
-  fluxAvg: 0.01,
+  agc: 0.3,
+  fluxAvg: 0.008,
   lastKick: 0,
   wanted: false,
 
-  canCapture() {
-    const a = document.createElement("audio");
-    return typeof a.captureStream === "function" || typeof a.mozCaptureStream === "function";
+  setStatus(status) {
+    if (this.status === status) return;
+    this.status = status;
+    if (typeof document !== "undefined") document.dispatchEvent(new Event("pulsar:border-audio-status"));
   },
 
-  // Enciende o apaga el análisis (lo decide DynamicBorder según lo que se ve)
+  canCapture() {
+    const audio = document.createElement("audio");
+    return typeof audio.captureStream === "function" || typeof audio.mozCaptureStream === "function";
+  },
+
   want(on) {
     if (on === this.wanted) return;
     this.wanted = on;
-    if (on) this.start(); else this.stop(false);
+    if (on) this.start();
+    else this.stop(false);
+  },
+
+  makeAnalyser(ctx) {
+    this.analyser = ctx.createAnalyser();
+    this.analyser.fftSize = 4096;
+    this.analyser.smoothingTimeConstant = 0.22;
+    this.analyser.minDecibels = -92;
+    this.analyser.maxDecibels = -22;
+    this.freq = new Uint8Array(this.analyser.frequencyBinCount);
+    this.prevFreq = new Uint8Array(this.analyser.frequencyBinCount);
+    this._raw = new Float32Array(DB_BANDS);
+    this.buildBins();
   },
 
   start() {
-    if (this.supported === false) return;
-    if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC || !this.canCapture()) { this.supported = false; return; }
+    if (!this.wanted) return;
+
+    // Si AudioGraph ya existe, añadimos un tap paralelo sin alterar su salida.
+    if (this.tryGraphTap()) {
+      this.hook();
+      this.resume();
+      return;
+    }
+
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) {
+      this.supported = false;
+      this.setStatus("unsupported");
+      this.hook();
+      return;
+    }
+
+    // captureStream mantiene la reproducción fuera del grafo de análisis.
+    // Si no existe, esperamos a que AudioGraph esté disponible como alternativa.
+    if (!this.canCapture()) {
+      this.supported = null;
+      this.setStatus("waiting");
+      this.hook();
+      return;
+    }
+
+    if (!this.ctx || this.sourceMode !== "capture") {
       try {
         this.ctx = new AC({ latencyHint: "playback" });
-      } catch (error) { this.supported = false; return; }
-      this.analyser = this.ctx.createAnalyser();
-      this.analyser.fftSize = 2048;
-      this.analyser.smoothingTimeConstant = 0.5;
-      this.analyser.minDecibels = -88;
-      this.analyser.maxDecibels = -18;
-      this.freq = new Uint8Array(this.analyser.frequencyBinCount);
-      this.prevFreq = new Uint8Array(this.analyser.frequencyBinCount);
-      this.buildBins();
+      } catch (error) {
+        try { this.ctx = new AC(); }
+        catch (innerError) {
+          this.supported = false;
+          this.setStatus("unsupported");
+          return;
+        }
+      }
+      this.ownsContext = true;
+      this.sourceMode = "capture";
+      this.makeAnalyser(this.ctx);
     }
+
     this.hook();
-    this.attach();
-    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+    this.attach(true);
+    this.resume();
   },
 
-  // Se libera todo: el analizador no consume nada con el efecto apagado
-  stop(full) {
-    this.feat = { bass: 0, mid: 0, treble: 0, energy: 0, kick: 0, live: false };
-    this.levels.fill(0);
-    if (!this.ctx) return;
-    if (!full) { try { this.ctx.suspend(); } catch (error) { /* nada */ } return; }
-    this.sources.forEach((s) => { try { s.node.disconnect(); } catch (error) { /* nada */ } });
-    this.sources.clear();
-    try { this.ctx.close(); } catch (error) { /* nada */ }
-    this.ctx = null; this.analyser = null;
+  resume() {
+    if (!this.ctx || this.ctx.state !== "suspended" || !this.wanted || this.resumePending) return;
+    this.resumePending = true;
+    try {
+      const pending = this.ctx.resume();
+      if (pending && typeof pending.then === "function") {
+        pending.then(
+          () => { this.resumePending = false; },
+          () => { this.resumePending = false; }
+        );
+      } else this.resumePending = false;
+    } catch (error) {
+      this.resumePending = false;
+    }
+  },
+
+  tryGraphTap() {
+    if (typeof AudioGraph === "undefined" || !AudioGraph.ready || !AudioGraph.ctx ||
+        !Array.isArray(AudioGraph.sources) || !AudioGraph.sources.length) return false;
+    if (this.sourceMode === "capture" && this.sources.size) return false;
+    if (this.sourceMode === "graph" && this.ctx === AudioGraph.ctx && this.analyser) return true;
+
+    this.disconnectCaptureSources();
+    if (this.ctx && this.ownsContext) {
+      try { this.ctx.close(); } catch (error) { /* contexto propio */ }
+    }
+
+    try {
+      this.ctx = AudioGraph.ctx;
+      this.ownsContext = false;
+      this.sourceMode = "graph";
+      this.makeAnalyser(this.ctx);
+      this.graphNodes = AudioGraph.sources.slice();
+      this.graphNodes.forEach((node) => node.connect(this.analyser));
+      this.sources.clear();
+      if (typeof Player !== "undefined") {
+        Player.decks.forEach((deck, index) => {
+          if (this.graphNodes[index]) this.sources.set(deck.el, { node: this.graphNodes[index], trackId: "audio-graph" });
+        });
+      }
+      this.supported = this.sources.size > 0;
+      this.setStatus(this.supported ? "active" : "waiting");
+      return this.supported;
+    } catch (error) {
+      this.graphNodes = [];
+      this.sources.clear();
+      this.analyser = this.freq = this.prevFreq = this.ctx = null;
+      this.sourceMode = null;
+      this.ownsContext = false;
+      this.supported = null;
+      this.setStatus("waiting");
+      return false;
+    }
   },
 
   buildBins() {
@@ -104,89 +197,206 @@ const BorderAudio = {
       this.binLo[k] = Math.max(1, Math.round(edge(k) * n / rate));
       this.binHi[k] = Math.max(this.binLo[k] + 1, Math.round(edge(k + 1) * n / rate));
     }
-    const at = (hz) => { for (let k = 0; k < DB_BANDS; k++) if (edge(k + 1) >= hz) return k; return DB_BANDS - 1; };
+    const at = (hz) => {
+      for (let k = 0; k < DB_BANDS; k++) if (edge(k + 1) >= hz) return k;
+      return DB_BANDS - 1;
+    };
     this.idx = { bassEnd: at(160), midLo: at(250), midHi: at(2500), trLo: at(4000), trHi: DB_BANDS - 1 };
     this.kickLo = Math.max(1, Math.round(40 * n / rate));
-    this.kickHi = Math.round(220 * n / rate);
-    this.snareHi = Math.round(1200 * n / rate);
+    this.kickHi = Math.max(this.kickLo + 1, Math.round(220 * n / rate));
+    this.snareHi = Math.max(this.kickHi + 1, Math.round(1200 * n / rate));
   },
 
-  // Cada <audio> (hay dos por el gapless) se escucha en paralelo: captureStream() NO desvía el sonido
   hook() {
     if (this.hooked || typeof Player === "undefined") return;
     this.hooked = true;
-    const again = () => { if (this.wanted) this.attach(); if (this.ctx && this.ctx.state === "suspended" && this.wanted) this.ctx.resume().catch(() => {}); };
-    Player.decks.forEach((deck) => ["playing", "loadeddata", "canplay"].forEach((name) => deck.el.addEventListener(name, again)));
-  },
-
-  attach() {
-    if (!this.ctx || typeof Player === "undefined") return;
+    const retry = () => {
+      if (!this.wanted) return;
+      if (!this.tryGraphTap()) this.attach(true);
+      this.resume();
+    };
     Player.decks.forEach((deck) => {
-      const el = deck.el;
-      let stream = null;
-      try { stream = el.captureStream ? el.captureStream() : el.mozCaptureStream ? el.mozCaptureStream() : null; } catch (error) { stream = null; }
-      const track = stream && stream.getAudioTracks()[0];
-      if (!track) return; // todavía no hay audio cargado: se vuelve a intentar con "playing"
-      const known = this.sources.get(el);
-      if (known && known.track === track.id && track.readyState === "live") return;
-      if (known) { try { known.node.disconnect(); } catch (error) { /* nada */ } }
-      try {
-        const node = this.ctx.createMediaStreamSource(new MediaStream([track]));
-        node.connect(this.analyser);       // el analizador no tiene salida: no se oye nada de aquí
-        this.sources.set(el, { node, track: track.id });
-        this.supported = true;
-      } catch (error) { /* se reintenta en el siguiente evento */ }
+      ["loadstart", "loadedmetadata", "loadeddata", "canplay", "playing", "emptied", "ended"].forEach((name) => {
+        deck.el.addEventListener(name, retry);
+      });
     });
   },
 
-  // Lee un cuadro de análisis. s = ajustes (sensibilidad). dt en segundos.
+  disconnectCaptureSources() {
+    this.sources.forEach((source) => {
+      if (source && source.node && source.trackId !== "audio-graph") {
+        try { source.node.disconnect(); } catch (error) { /* ya desconectado */ }
+      }
+    });
+    this.sources.clear();
+  },
+
+  attach(force) {
+    if (!this.wanted || !this.ctx || this.sourceMode !== "capture" || typeof Player === "undefined") return;
+    const now = performance.now();
+    if (!force && now - this.lastAttachAt < 350) return;
+    this.lastAttachAt = now;
+
+    Player.decks.forEach((deck) => {
+      const el = deck.el;
+      const known = this.sources.get(el);
+      let stream = null;
+      try {
+        stream = el.captureStream ? el.captureStream() :
+          (el.mozCaptureStream ? el.mozCaptureStream() : null);
+      } catch (error) {
+        stream = null;
+      }
+
+      let tracks = [];
+      try { tracks = stream ? stream.getAudioTracks() : []; } catch (error) { tracks = []; }
+      const track = tracks.find((item) => item && item.readyState === "live" && !item.muted);
+
+      if (!track) {
+        if (known && known.track && known.track.readyState !== "live") {
+          try { known.node.disconnect(); } catch (error) { /* ya desconectado */ }
+          this.sources.delete(el);
+        }
+        if (!this.sources.size) this.setStatus("waiting");
+        return;
+      }
+
+      if (known && known.trackId === track.id && known.track && known.track.readyState === "live") return;
+      if (known) {
+        try { known.node.disconnect(); } catch (error) { /* ya desconectado */ }
+        this.sources.delete(el);
+      }
+
+      try {
+        const node = this.ctx.createMediaStreamSource(stream);
+        node.connect(this.analyser);
+        this.sources.set(el, { node, track, trackId: track.id, stream });
+        this.supported = true;
+        this.setStatus("active");
+      } catch (error) {
+        this.supported = null;
+        this.setStatus("waiting");
+      }
+    });
+  },
+
+  stop(full) {
+    this.feat = { bass: 0, mid: 0, treble: 0, energy: 0, kick: 0, live: false };
+    this.levels.fill(0);
+
+    // No suspender/cerrar AudioGraph: es también la ruta de salida del reproductor.
+    if (this.sourceMode === "graph") {
+      this.graphNodes.forEach((node) => {
+        try { node.disconnect(this.analyser); } catch (error) { /* tap ya desconectado */ }
+      });
+      this.graphNodes = [];
+      this.sources.clear();
+      this.ctx = this.analyser = this.freq = this.prevFreq = null;
+      this.sourceMode = null;
+      this.ownsContext = false;
+      this.setStatus(full ? "idle" : "paused");
+      return;
+    }
+
+    if (!this.ctx) {
+      this.setStatus(full ? "idle" : "paused");
+      return;
+    }
+    if (!full) {
+      try { this.ctx.suspend(); } catch (error) { /* nada */ }
+      this.setStatus("paused");
+      return;
+    }
+
+    this.disconnectCaptureSources();
+    const ctx = this.ctx;
+    this.ctx = this.analyser = this.freq = this.prevFreq = null;
+    this.sourceMode = null;
+    this.ownsContext = false;
+    this.resumePending = false;
+    try { ctx.close(); } catch (error) { /* contexto ya cerrado */ }
+    this.setStatus("idle");
+  },
+
   read(dt, sens, now) {
     const f = this.feat;
-    if (!this.analyser || !this.ctx || this.ctx.state !== "running" || !this.sources.size) { f.live = false; return f; }
+    if (this.wanted && !this.sources.size) {
+      if (!this.tryGraphTap()) this.attach(false);
+      this.resume();
+    }
+    if (!this.analyser || !this.ctx || this.ctx.state !== "running" || !this.sources.size) {
+      f.live = false;
+      f.kick *= Math.exp(-dt / 0.16);
+      if (!this.sources.size && this.wanted) this.setStatus("waiting");
+      return f;
+    }
+
     this.analyser.getByteFrequencyData(this.freq);
-    const gain = 0.55 + sens * 1.5;
+    const gain = 0.62 + sens * 1.45;
     let mean = 0, peak = 0;
-    const raw = this._raw || (this._raw = new Float32Array(DB_BANDS));
+    const raw = this._raw;
     for (let k = 0; k < DB_BANDS; k++) {
-      let m = 0;
-      for (let b = this.binLo[k]; b < this.binHi[k]; b++) if (this.freq[b] > m) m = this.freq[b];
-      raw[k] = m / 255;
+      let maximum = 0;
+      for (let b = this.binLo[k]; b < this.binHi[k]; b++) {
+        if (this.freq[b] > maximum) maximum = this.freq[b];
+      }
+      raw[k] = maximum / 255;
       mean += raw[k];
       if (raw[k] > peak) peak = raw[k];
     }
     mean /= DB_BANDS;
-    f.live = mean > 0.012;
-    if (!f.live) { this.levels.fill(0); f.bass = f.mid = f.treble = f.energy = 0; f.kick *= Math.exp(-dt / 0.1); return f; }
-    // control de ganancia lento: las pistas bajas también reaccionan y las muy fuertes no se saturan
-    this.agc = Math.max(0.3, Math.max(this.agc * Math.exp(-dt / 5), peak));
-    let bs = 0, ms = 0, ts = 0, bn = 0, mn = 0, tn = 0, all = 0, bm = 0, mm = 0, tm = 0;
-    for (let k = 0; k < DB_BANDS; k++) {
-      const v = clamp01(Math.pow(raw[k] / this.agc, 1.2) * gain);
-      this.levels[k] = v; all += v;
-      if (k <= this.idx.bassEnd) { bs += v; bn++; if (v > bm) bm = v; }
-      else if (k >= this.idx.midLo && k <= this.idx.midHi) { ms += v; mn++; if (v > mm) mm = v; }
-      else if (k >= this.idx.trLo) { ts += v; tn++; if (v > tm) tm = v; }
-    }
-    // cada zona = mezcla de su nivel medio y su pico (una voz o un platillo ocupan pocas bandas y no deben perderse)
-    f.bass = bn ? 0.55 * bs / bn + 0.45 * bm : 0; f.mid = mn ? 0.55 * ms / mn + 0.45 * mm : 0; f.treble = tn ? 0.55 * ts / tn + 0.45 * tm : 0;
-    f.energy = clamp01(all / DB_BANDS * 1.7);
+    f.live = mean > 0.006 && peak > 0.025;
 
-    // Percusión: flujo espectral (cuánto SUBE la energía de golpe en graves y medios-graves) frente a su promedio reciente.
-    let flux = 0;
-    for (let b = this.kickLo; b < this.kickHi; b++) flux += Math.max(0, this.freq[b] - this.prevFreq[b]);
-    flux /= Math.max(1, this.kickHi - this.kickLo) * 255;
-    let flux2 = 0;
-    for (let b = this.kickHi; b < this.snareHi; b++) flux2 += Math.max(0, this.freq[b] - this.prevFreq[b]);
-    flux2 /= Math.max(1, this.snareHi - this.kickHi) * 255;
+    if (!f.live) {
+      this.levels.fill(0);
+      f.bass = f.mid = f.treble = f.energy = 0;
+      this.prevFreq.set(this.freq);
+      f.kick *= Math.exp(-dt / 0.16);
+      return f;
+    }
+
+    this.agc = Math.max(0.24, Math.max(this.agc * Math.exp(-dt / 6), peak));
+    let bs = 0, ms = 0, ts = 0, bn = 0, mn = 0, tn = 0, all = 0;
+    let bm = 0, mm = 0, tm = 0;
+    for (let k = 0; k < DB_BANDS; k++) {
+      const value = clamp01(Math.pow(raw[k] / this.agc, 1.15) * gain);
+      this.levels[k] = value;
+      all += value;
+      if (k <= this.idx.bassEnd) {
+        bs += value; bn++; if (value > bm) bm = value;
+      } else if (k >= this.idx.midLo && k <= this.idx.midHi) {
+        ms += value; mn++; if (value > mm) mm = value;
+      } else if (k >= this.idx.trLo) {
+        ts += value; tn++; if (value > tm) tm = value;
+      }
+    }
+
+    f.bass = bn ? 0.55 * bs / bn + 0.45 * bm : 0;
+    f.mid = mn ? 0.55 * ms / mn + 0.45 * mm : 0;
+    f.treble = tn ? 0.55 * ts / tn + 0.45 * tm : 0;
+    f.energy = clamp01(all / DB_BANDS * 1.8);
+
+    // Flujo espectral: detecta ataques en graves y medios-graves sin usar el micrófono.
+    let bassFlux = 0, midFlux = 0;
+    for (let b = this.kickLo; b < this.kickHi; b++) {
+      bassFlux += Math.max(0, this.freq[b] - this.prevFreq[b]);
+    }
+    bassFlux /= Math.max(1, this.kickHi - this.kickLo) * 255;
+    for (let b = this.kickHi; b < this.snareHi; b++) {
+      midFlux += Math.max(0, this.freq[b] - this.prevFreq[b]);
+    }
+    midFlux /= Math.max(1, this.snareHi - this.kickHi) * 255;
     this.prevFreq.set(this.freq);
-    const total = flux + flux2 * 0.35;
-    const refractory = now - this.lastKick > 0.11;
-    if (refractory && total > Math.max(0.018, this.fluxAvg * 1.9) && f.bass > 0.12) {
-      f.kick = Math.max(f.kick, clamp01(0.45 + (total - this.fluxAvg) * 7));
+
+    const flux = bassFlux + midFlux * 0.42;
+    const threshold = Math.max(0.008, this.fluxAvg * 1.55);
+    if (now - this.lastKick > 0.105 && flux > threshold && f.bass > 0.07) {
+      f.kick = Math.max(f.kick, clamp01(0.38 + (flux - this.fluxAvg) * 8.5));
       this.lastKick = now;
     }
-    this.fluxAvg = lerp(this.fluxAvg, total, 1 - Math.exp(-dt / 0.45));
-    f.kick *= Math.exp(-dt / 0.14);
+    this.fluxAvg = lerp(this.fluxAvg, flux, 1 - Math.exp(-dt / 0.42));
+    f.kick *= Math.exp(-dt / 0.17);
+    this.setStatus("active");
     return f;
   }
 };
@@ -379,7 +589,10 @@ class BorderRenderer {
         const f = Math.abs(2 * ((i + 0.5) / n) - 1);                   // 0 = abajo (graves) · 1 = arriba (agudos)
         const fb = f * (DB_BANDS - 1), k0 = Math.floor(fb), k1 = Math.min(DB_BANDS - 1, k0 + 1), fr = fb - k0;
         let lvl = this.lv[k0] * (1 - fr) + this.lv[k1] * fr;
-        lvl = Math.min(1, lvl * (0.6 + 0.8 * o.react) + this.pulse * 0.35 * o.react * (f < 0.4 ? 1 : 0.4));
+        // Curva perceptual y golpe breve: cada segmento conserva su propia banda.
+        const band = Math.pow(clamp01(lvl), 0.82);
+        const hitWeight = f < 0.4 ? 0.78 : 0.38;
+        lvl = clamp01(band * (0.66 + 0.86 * o.react) + this.pulse * hitWeight * o.react);
         let len = minLen + (depth - minLen) * lvl * o.motion * (idle ? 0.1 : 1);
         len = Math.max(minLen * 0.6, Math.min(len, max[i]));
         const px = pts[i * 4], py = pts[i * 4 + 1], nx = pts[i * 4 + 2] * geom.dir, ny = pts[i * 4 + 3] * geom.dir;
@@ -399,53 +612,74 @@ class BorderRenderer {
   // ---- B. Degradado: contorno fino con colores que fluyen ----
   gradientStyle(geom, o, cols, t, baseA, glow, dark, R, pulse, motion) {
     const cx = this.cx;
-    const g = this.gradient(geom, cols, this.phase);
-    const breathe = 0.55 + 0.45 * (R * o.react + pulse * 0.5 * o.react);
-    const inset = geom.dir > 0 ? 0 : 0;
-    const x = geom.x + inset, y = geom.y + inset, w = geom.w - inset * 2, h = geom.h - inset * 2;
-    const layers = glow > 0.02 ? [[3.4, 0.07 * glow], [2, 0.13 * glow], [1, 1]] : [[1, 1]];
-    for (const [wMul, aMul] of layers) {
-      cx.strokeStyle = g;
-      cx.lineWidth = t * wMul * (1 + (wMul === 1 ? R * 0.35 * motion : 0));
-      cx.globalAlpha = clamp01(baseA * aMul * breathe);
-      if (aMul < 1 && dark) cx.globalCompositeOperation = "lighter";
-      BorderPath.trace(cx, x, y, w, h, geom.r);
-      cx.stroke();
-      cx.globalCompositeOperation = "source-over";
-    }
-    cx.globalAlpha = 1;
-  }
+    const gradient = this.gradient(geom, cols, this.phase);
+    const response = clamp01(R * o.react + pulse * 1.15 * o.react);
+    const breathe = 0.38 + 0.62 * response;
 
+    // Halo exterior difuso; conserva presencia baja en silencio y aumenta con cada golpe.
+    if (glow > 0.01 && o.fx) {
+      cx.save();
+      cx.strokeStyle = gradient;
+      cx.lineWidth = t * (1.8 + response * 0.45);
+      cx.globalAlpha = clamp01(baseA * glow * (0.12 + response * 0.25));
+      cx.shadowColor = this.color(cols[0], 0.92);
+      cx.shadowBlur = Math.min(44, t * (2.8 + glow * 4.2 + response * 1.8));
+      if (dark) cx.globalCompositeOperation = "lighter";
+      BorderPath.trace(cx, geom.x, geom.y, geom.w, geom.h, geom.r);
+      cx.stroke();
+      cx.restore();
+    }
+
+    // Núcleo definido: el halo se expande, pero el contorno mantiene su forma.
+    cx.save();
+    cx.strokeStyle = gradient;
+    cx.lineWidth = t * (0.9 + response * 0.42 * motion);
+    cx.globalAlpha = clamp01(baseA * (0.72 + 0.28 * breathe));
+    BorderPath.trace(cx, geom.x, geom.y, geom.w, geom.h, geom.r);
+    cx.stroke();
+    cx.restore();
+  }
   // ---- C. Línea giratoria: un rayo de luz que recorre el contorno ----
   line(geom, o, cols, t, baseA, glow, dark, R, pulse, motion, dt, moving) {
     const cx = this.cx;
     const path = this.pathFor(geom);
-    const L = path.length;
-    if (moving && !o.still) this.head += dt * (L / 5.5) * (1 + (R * o.react * motion * 1.1 + pulse * o.react * 0.8)); // continuo: no se reinicia al cambiar de canción
-    if (this.head > L * 1000) this.head %= L;
-    const segLen = L * (0.16 + 0.12 * R * o.react * motion);
-    const g = this.gradient(geom, cols, this.phase * 0.5);
-    const steps = 7;
-    cx.strokeStyle = g;
-    // la cola se desvanece: 7 trazos, de más largo y tenue a más corto y brillante
-    for (let s = 0; s < steps; s++) {
-      const frac = 1 - s / steps;
-      const len = Math.max(t, segLen * frac);
-      const a = baseA * (0.12 + 0.88 * Math.pow((s + 1) / steps, 1.6)) * (0.6 + 0.4 * (R * o.react + pulse * 0.5));
-      cx.setLineDash([len, L - len]);
-      cx.lineDashOffset = -(this.head - len);
-      if (glow > 0.02) {
-        cx.lineWidth = t * 2.4; cx.globalAlpha = clamp01(a * 0.18 * glow);
-        if (dark) cx.globalCompositeOperation = "lighter";
-        BorderPath.trace(cx, geom.x, geom.y, geom.w, geom.h, geom.r); cx.stroke();
-        cx.globalCompositeOperation = "source-over";
-      }
-      cx.lineWidth = t * (1 + 0.35 * R * motion); cx.globalAlpha = clamp01(a);
-      BorderPath.trace(cx, geom.x, geom.y, geom.w, geom.h, geom.r); cx.stroke();
-    }
-    cx.setLineDash([]); cx.globalAlpha = 1;
-  }
+    const length = path.length;
+    const response = clamp01(R * o.react + pulse * 1.25 * o.react);
 
+    // Velocidad continua: acelera con el golpe y vuelve gradualmente al ritmo base.
+    if (moving && !o.still) {
+      const acceleration = 1 + response * (1.45 + motion * 0.85);
+      this.head += dt * (length / 6.4) * acceleration;
+    }
+    if (this.head > length * 1000) this.head %= length;
+
+    const segmentLength = length * (0.13 + 0.17 * response * motion);
+    const gradient = this.gradient(geom, cols, this.phase * 0.5);
+    cx.save();
+    cx.strokeStyle = gradient;
+    cx.setLineDash([segmentLength, Math.max(1, length - segmentLength)]);
+    cx.lineDashOffset = -this.head;
+
+    // Dos trazos: halo y rayo definido. Menos trabajo por cuadro en móviles.
+    if (glow > 0.01 && o.fx) {
+      cx.lineWidth = t * (2.1 + glow * 1.2);
+      cx.globalAlpha = clamp01(baseA * glow * (0.1 + response * 0.22));
+      cx.shadowColor = this.color(cols[0], 0.9);
+      cx.shadowBlur = Math.min(38, t * (2.5 + glow * 3.5));
+      if (dark) cx.globalCompositeOperation = "lighter";
+      BorderPath.trace(cx, geom.x, geom.y, geom.w, geom.h, geom.r);
+      cx.stroke();
+    }
+
+    cx.shadowBlur = 0;
+    cx.globalCompositeOperation = "source-over";
+    cx.lineWidth = t * (1.05 + response * 0.42 * motion);
+    cx.globalAlpha = clamp01(baseA * (0.48 + response * 0.5));
+    BorderPath.trace(cx, geom.x, geom.y, geom.w, geom.h, geom.r);
+    cx.stroke();
+    cx.setLineDash([]);
+    cx.restore();
+  }
   pathFor(geom) {
     const key = [geom.x, geom.y, geom.w, geom.h, geom.r].join(",");
     if (this._pk !== key) { this._pk = key; this._path = BorderPath.segs(geom.x, geom.y, geom.w, geom.h, geom.r); }
@@ -522,6 +756,7 @@ const DynamicBorder = {
 
     Settings.watch(DB_KEYS.concat(["theme", "mode", "pure", "coverColor", "visualFx", "animations", "fpsCap"]), () => this.refresh());
     document.addEventListener("pulsar:palette", () => this.updatePalette());
+    document.addEventListener("pulsar:border-audio-status", () => this.updateAudioStatus());
     document.addEventListener("visibilitychange", () => this.refresh());
     window.addEventListener("resize", () => { this.geomKey = ""; this.refresh(); });
     window.addEventListener("orientationchange", () => setTimeout(() => { this.geomKey = ""; this.refresh(); }, 250));
@@ -728,9 +963,8 @@ const DynamicBorder = {
     if (!enabled && !previewOn) return;
     const playing = this.playing();
     const ambient = o.style !== "spectrum";
-    const live = BorderAudio.feat.live && playing;
     // Cuántos cuadros por segundo: pocos sin música, más con música en el reproductor y las letras
-    let fps = playing ? (sc.kind === "bg" ? 30 : 60) : ambient ? 12 : 30;
+    let fps = playing ? 60 : ambient ? 15 : 30;
     if (o.lowRate) fps = Math.min(fps, 24);
     if (o.fpsCap) fps = Math.min(fps, o.fpsCap);
     if (previewOn && !enabled) fps = Math.min(fps, 45);
@@ -745,6 +979,7 @@ const DynamicBorder = {
     let feat = BorderAudio.feat, levels = BorderAudio.levels;
     if (playing) feat = BorderAudio.read(dt, o.sens, seconds);
     else { feat = { bass: 0, mid: 0, treble: 0, energy: 0, kick: 0, live: false }; levels = new Float32Array(DB_BANDS); }
+    const live = Boolean(feat.live && playing);
     this.stepPalette(dt);
     const cols = this.palette.cur;
 
@@ -828,6 +1063,25 @@ const DynamicBorder = {
     dbMotion: (v) => Math.round(v * 100) + " %"
   },
 
+  updateAudioStatus() {
+    const v = Settings.values;
+    const status = document.getElementById("db-audio-status");
+    if (!status) return;
+    if (!v.dbOn) {
+      status.textContent = "Desactivado: el análisis está apagado y no consume recursos.";
+    } else if (BorderAudio.status === "active") {
+      status.textContent = "Audio conectado: el borde reacciona a la música sin modificar su reproducción.";
+    } else if (BorderAudio.status === "unsupported") {
+      status.textContent = "Este navegador no ofrece una fuente compatible para analizar el audio.";
+    } else if (BorderAudio.status === "paused") {
+      status.textContent = "En pausa: el análisis se reactivará al reproducir música.";
+    } else {
+      status.textContent = this.playing()
+        ? "Conectando con el audio del reproductor…"
+        : "Listo: reproduce una canción para activar la respuesta musical.";
+    }
+  },
+
   updateUI() {
     const v = Settings.values;
     document.querySelectorAll("[data-db-out]").forEach((out) => {
@@ -838,12 +1092,7 @@ const DynamicBorder = {
       const on = Math.abs(Number(v.dbRadius) - Number(chip.dataset.dbRadius)) < 4;
       chip.setAttribute("aria-checked", String(on));
     });
-    const status = document.getElementById("db-audio-status");
-    if (status) {
-      if (BorderAudio.supported === false) status.textContent = "Este dispositivo no permite analizar el audio: el borde se mueve con una animación suave que NO sigue a la música.";
-      else if (!v.dbOn) status.textContent = "Desactivado: el análisis de audio está apagado y no consume nada.";
-      else status.textContent = "Analizador de audio independiente: solo escucha el sonido, nunca lo modifica.";
-    }
+    this.updateAudioStatus();
     const body = document.getElementById("db-options");
     if (body) body.classList.toggle("disabled", !v.dbOn);
     const spec = document.getElementById("db-glow-row");

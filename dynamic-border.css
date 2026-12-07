@@ -2,8 +2,8 @@
    BORDE DINÁMICO — estilos (la lógica está en dynamic-border.js)
    ========================================================= */
 
-/* Lienzo principal: encima del contenido pero por debajo de la barra inferior, el mini reproductor, los menús y los avisos.
-   No recibe toques (pointer-events: none) y no tapa nada: solo dibuja en el contorno. */
+/* Lienzo principal: halo y visualizador sobre el contenido, debajo de navegación y menús.
+   El desenfoque se pinta dentro del canvas; el lienzo nunca recibe toques. */
 #db-canvas {
   position: fixed;
   left: 0;

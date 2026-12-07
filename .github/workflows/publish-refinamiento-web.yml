@@ -54,22 +54,39 @@ jobs:
             cp -a "$PROJECT/app-icon" "$GITHUB_WORKSPACE/app-icon"
           fi
 
-          # Retire old theme-specific launcher artwork. Keep the universal official icons.
+          # Validate JavaScript before changing the repository tree.
+          for file in script.js features.js native.js library-tools.js updates.js immersive.js visuals.js dynamic-border.js color-intel.js nova-core.js nova-net.js nova-store.js nova-ui.js; do
+            node --check "$file"
+          done
+          grep -q 'dynamic-border.js' index.html
+          grep -q 'dynamic-border.css' index.html
+
+          # Retire old theme-specific launcher artwork.
           rm -f icon-light-192.png icon-light-512.png icon-dark-192.png icon-dark-512.png
 
-          # Remove the one-time upload from the repository after validation and copying.
-          rm -f "$ZIP"
-
-      - name: Commit Web/Original update
+      - name: Commit only a real Web/Original update
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+
+          # Stage application files first. The ZIP deletion is not counted as an app change.
+          git add -- index.html script.js style.css features.js immersive.js immersive.css \
+            visuals.js visuals.css updates.js native.js library-tools.js \
+            nova-core.js nova-net.js nova-store.js nova-ui.js nova.css \
+            refine.css dynamic-border.js dynamic-border.css color-intel.js \
+            sw.js manifest.json icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png
+          git add -A -- app-icon/ icon-light-192.png icon-light-512.png icon-dark-192.png icon-dark-512.png
+
           if git diff --cached --quiet; then
-            echo "No changes detected."
+            echo "::error::El ZIP es válido, pero no contiene cambios reales en Pulsar RM. Se conserva en el repositorio para inspección."
             exit 1
           fi
-          git commit -m "Publish Pulsar RM 1.06 visual refinement and Dynamic Border"
+
+          # Only after confirming a real application diff, remove the one-time upload.
+          rm -f "$ZIP"
+          git add -- "$ZIP"
+          git diff --cached --stat
+          git commit -m "Publish Pulsar RM Web update"
           git push origin HEAD:main
